@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#16130c"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#f3c75a" stroke-opacity=".16" stroke-width="1.5"/>
+  <!-- mặt trên thỏi vàng -->
+  <path d="M21 19h22l5 9H16z" fill="#f7d77a"/>
+  <!-- mặt trước thỏi vàng -->
+  <path d="M16 28h32l6 18H10z" fill="#e2a52c"/>
+  <!-- cạnh đáy đổ bóng -->
+  <path d="M10 46h44l-1.4 3.5H11.4z" fill="#a8741a"/>
+  <!-- 3 cây nến khắc chìm, đi lên -->
+  <g fill="#16130c">
+    <rect x="21" y="36.5" width="5" height="6.5" rx=".8"/>
+    <rect x="22.75" y="34" width="1.5" height="11" rx=".75"/>
+    <rect x="29.5" y="33" width="5" height="8" rx=".8"/>
+    <rect x="31.25" y="30.5" width="1.5" height="13" rx=".75"/>
+    <rect x="38" y="30.5" width="5" height="7.5" rx=".8"/>
+    <rect x="39.75" y="29" width="1.5" height="11.5" rx=".75"/>
+  </g>
+</svg>

@@ -1,0 +1,15 @@
+# Phiên bản đã chạy thử cùng nhau trên Python 3.14 (2026-11-11)
+MetaTrader5==5.0.6231
+fastapi==0.162.2
+uvicorn[standard]==0.54.0
+python-dotenv==1.2.4
+smartmoneyconcepts==0.0.27
+torch==2.15.0
+einops==0.8.2
+huggingface_hub==2.4.0
+safetensors==0.8.0
+tqdm==4.70.1
+chronos-forecasting==2.3.2
+pystray==0.19.5
+pillow==13.0.0
+pyinstaller==6.22.3

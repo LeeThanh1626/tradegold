@@ -1,0 +1,260 @@
+export type Side = "buy" | "sell"
+
+export interface Account {
+  login: number
+  name: string
+  server: string
+  currency: string
+  leverage: number
+  balance: number
+  equity: number
+  profit: number
+  margin: number
+  margin_free: number
+  margin_level: number
+  is_demo: boolean
+}
+
+export interface Tick {
+  symbol: string
+  bid: number
+  ask: number
+  time: number
+  spread: number
+  digits: number
+  volume_min: number
+  volume_max: number
+  volume_step: number
+}
+
+export interface Position {
+  ticket: number
+  side: Side
+  volume: number
+  price_open: number
+  price_current: number
+  sl: number
+  tp: number
+  profit: number
+  swap: number
+  time: number
+  magic: number
+  comment: string
+}
+
+export interface Deal {
+  ticket: number
+  position: number
+  time: number
+  side: Side
+  volume: number
+  price: number
+  profit: number
+  magic: number
+  comment: string
+}
+
+export interface BotSettings {
+  timeframe: string
+  volume: number
+  atr_period: number
+  sl_atr: number
+  tp_atr: number
+  max_positions: number
+  max_daily_loss_pct: number
+  ai_min_atr: number
+}
+
+export interface BotPlan {
+  atr: number
+  sl_distance: number
+  tp_distance: number
+  sl_money: number
+  tp_money: number
+  sl_pct: number
+  margin: number
+  margin_free: number
+  currency: string
+}
+
+export interface BotStatus {
+  running: boolean
+  last_signal: Side | null
+  last_bar_time: number | null
+  warning: string | null
+  settings: BotSettings
+}
+
+export interface Overview {
+  connected: boolean
+  need_login: boolean
+  error: string | null
+  saved?: { login: number | null; server: string }
+  account?: Account
+  tick?: Tick
+  positions?: Position[]
+  bot: BotStatus
+  magic: number
+}
+
+export interface Candle {
+  time: number
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+}
+
+export interface CandlesResponse {
+  candles: Candle[]
+}
+
+export interface LogEntry {
+  time: number
+  level: "info" | "warn" | "error" | "trade"
+  msg: string
+}
+
+export type Dir = "bull" | "bear"
+export interface Analysis {
+  swings: { time: number; price: number; type: "high" | "low"; label: string }[]
+  fvg: { time: number; top: number; bottom: number; dir: Dir }[]
+  structure: { time: number; end: number | null; price: number; kind: "BOS" | "CHoCH"; dir: Dir }[]
+  ob: { time: number; top: number; bottom: number; dir: Dir; strength: number }[]
+  liquidity: { time: number; end: number | null; price: number; dir: Dir }[]
+  trend: Dir | null
+}
+
+export interface ForecastCandle {
+  time: number
+  open: number
+  high: number
+  low: number
+  close: number
+  band_low: number
+  band_high: number
+}
+
+export interface ForecastPoint {
+  time: number
+  close: number
+  band_low: number
+  band_high: number
+}
+
+export type AiModel = "kronos" | "chronos"
+export const AI_MODELS: AiModel[] = ["kronos", "chronos"]
+/** Màu riêng của từng AI (r,g,b): dùng cho nhãn, đường, vùng dao động và chấm màu trong menu / bảng điểm. */
+export const AI_COLOR: Record<AiModel, string> = { kronos: "232,177,58", chronos: "56,189,248" }
+export const AI_NAME: Record<AiModel, string> = { kronos: "Kronos", chronos: "Chronos-Bolt" }
+
+export interface ScoreRow {
+  mae: number
+  dir_acc: number | null
+  vs_naive: number | null
+}
+
+export interface AiScore {
+  symbol: string
+  tf: string
+  horizon: number
+  points: number
+  from: number
+  to: number
+  models: Record<AiModel | "naive", ScoreRow>
+}
+
+export interface BacktestTrade {
+  time: number
+  close_time: number
+  side: Side
+  entry: number
+  exit: number
+  why: "sl" | "tp" | "reverse" | "end"
+  profit: number
+}
+
+export interface BacktestResult {
+  symbol: string
+  tf: string
+  volume: number
+  currency: string
+  spread: number
+  bars: number
+  from: number
+  to: number
+  signals: { kronos: number; both: number }
+  trades: number
+  wins: number
+  total: number
+  avg: number
+  profit_factor: number | null
+  max_drawdown: number
+  list: BacktestTrade[]
+}
+
+export interface BacktestStatus {
+  running: boolean
+  done: number
+  total: number
+  result: BacktestResult | null
+  error: string | null
+}
+
+export const TF_SECONDS: Record<string, number> = {
+  M1: 60,
+  M5: 300,
+  M15: 900,
+  M30: 1800,
+  H1: 3600,
+  H4: 14400,
+  D1: 86400,
+}
+export const TIMEFRAMES = Object.keys(TF_SECONDS)
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init })
+  } catch {
+    throw new Error("Không kết nối được server Python (đã chạy run.bat chưa?)")
+  }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : `Lỗi ${res.status}`)
+  }
+  return data as T
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })
+
+export const api = {
+  candles: (tf: string, count = 400) => request<CandlesResponse>(`/api/candles?tf=${tf}&count=${count}`),
+  analysis: (tf: string) => request<Analysis>(`/api/analysis?tf=${tf}`),
+  forecast: (tf: string) => request<{ candles: ForecastCandle[] }>(`/api/forecast?tf=${tf}&bars=30&live=true`),
+  forecastLine: (tf: string) => request<{ line: ForecastPoint[] }>(`/api/forecast?tf=${tf}&bars=30&model=chronos`),
+  aiScore: (tf: string) => request<AiScore>(`/api/forecast/score?tf=${tf}`),
+  backtest: () => request<BacktestStatus>("/api/backtest"),
+  backtestStart: (body: { tf: string; volume: number; bars: number }) => post<BacktestStatus>("/api/backtest", body),
+  backtestStop: () => post<BacktestStatus>("/api/backtest/stop"),
+  symbols: (q: string) =>
+    request<{ current: string; symbols: { name: string; desc: string }[] }>(`/api/symbols?q=${encodeURIComponent(q)}`),
+  setSymbol: (symbol: string) =>
+    request<{ symbol: string }>("/api/symbol", { method: "PUT", body: JSON.stringify({ symbol }) }),
+  history: (days: number) => request<Deal[]>(`/api/history?days=${days}`),
+  logs: () => request<LogEntry[]>("/api/bot/logs"),
+  order: (body: { side: Side; volume: number; sl: number; tp: number }) =>
+    post<{ order: number; price: number; volume: number }>("/api/order", body),
+  close: (ticket: number) => post<{ price: number }>(`/api/positions/${ticket}/close`),
+  closeAll: () => post<{ closed: number[]; errors: string[] }>("/api/positions/close-all"),
+  login: (body: { login: number; password: string; server: string; remember: boolean }) =>
+    post<Account>("/api/login", body),
+  logout: () => post<{ ok: boolean }>("/api/logout"),
+  botStart: () => post<BotStatus>("/api/bot/start"),
+  botStop: () => post<BotStatus>("/api/bot/stop"),
+  botSettings: (body: { timeframe: string; volume: number }) =>
+    request<BotStatus>("/api/bot/settings", { method: "PUT", body: JSON.stringify(body) }),
+  botPlan: (tf: string, volume: number) => request<BotPlan>(`/api/bot/plan?tf=${tf}&volume=${volume}`),
+}

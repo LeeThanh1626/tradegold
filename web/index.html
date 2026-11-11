@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>html{background:#0b0c10}html.light{background:#ffffff}</style>
+    <script>
+      // Đặt sáng/tối trước khi vẽ trang để F5 không chớp màu (cùng khoá "theme" với next-themes)
+      try {
+        var t = localStorage.getItem("theme") || "dark"
+        if (t === "system") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+        document.documentElement.classList.add(t)
+        document.documentElement.style.colorScheme = t
+      } catch (e) {
+        document.documentElement.classList.add("dark")
+      }
+    </script>
+    <title>Gold Desk · MT5</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

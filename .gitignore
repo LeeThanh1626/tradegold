@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+web/node_modules/
+web/dist/
+
+packaging/build/
+packaging/dist/
+packaging/Output/
+packaging/models/
+packaging/*.log

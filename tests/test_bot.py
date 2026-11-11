@@ -1,0 +1,124 @@
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from server import mt5_client as mt
+from server.bot import Bot
+
+from . import fake_mt5 as fake
+
+
+def rising(bars, tf, n):
+    """Kronos giả: giá tăng mạnh -> tín hiệu BUY."""
+    return {"candles": [{"close": bars[-2]["close"] + 500}] * n}
+
+
+def two_ais(kronos=rising, chronos=+100.0):
+    """Thay cả hai AI của bot bằng bản giả. chronos: mức chênh Chronos dự đoán so với giá đóng cuối."""
+    return patch.multiple("server.bot", forecast=kronos,
+                          chronos_quantiles=lambda series, horizon: np.full((1, horizon, 3), series[0][-1] + chronos))
+
+
+class BotTest(unittest.TestCase):
+    def setUp(self):
+        fake.reset()
+        mt._logged_out, mt._retry_at = False, 0.0
+        self.bot = Bot()
+        self.stop = threading.Event()
+
+    def test_restart_does_not_leave_two_loops(self):
+        self.bot._step = lambda stop: time.sleep(0.3)  # một bước đang chạy dở (AI đang dự đoán)
+        self.bot.start()
+        old = self.bot._thread
+        time.sleep(0.1)
+        self.bot.stop()
+        self.bot.start()
+        old.join(2)
+        self.assertFalse(old.is_alive(), "luồng cũ phải tự thoát sau khi tắt/bật lại")
+        self.assertTrue(self.bot._thread.is_alive())
+        self.bot.stop()
+
+    def test_no_order_when_stopped_during_forecast(self):
+        def slow_forecast(bars, tf, n):
+            self.stop.set()  # người dùng tắt bot đúng lúc AI đang dự đoán
+            return rising(bars, tf, n)
+
+        with two_ais(kronos=slow_forecast):
+            self.bot._step(self.stop)
+        self.assertEqual(fake.state.positions, [])
+
+    def test_opens_buy_with_sl_tp_when_both_ais_agree(self):
+        with two_ais():
+            self.bot._step(self.stop)
+            self.bot._step(self.stop)  # cùng nến đó: không vào thêm
+        (p,) = fake.state.positions
+        self.assertEqual(p.type, fake.POSITION_TYPE_BUY)
+        self.assertLess(p.sl, p.price_open)
+        self.assertGreater(p.tp, p.price_open)
+
+    def test_stays_out_when_chronos_disagrees_with_kronos(self):
+        for chronos in (-100.0, 0.0):  # Chronos đoán xuống, hoặc đoán đứng yên: đều không xác nhận lệnh BUY
+            with two_ais(chronos=chronos):
+                self.bot.last_bar_time = None
+                self.bot._step(self.stop)
+            self.assertEqual(fake.state.positions, [])
+            self.assertIsNone(self.bot.last_signal)
+        self.assertIn("hai AI ngược hướng", self.bot.logs[0]["msg"])
+
+    def test_retries_same_bar_after_broker_reject(self):
+        fake.state.reject = 1
+        with two_ais():
+            with self.assertRaises(mt.MT5Error):
+                self.bot._step(self.stop)
+            self.assertIsNone(self.bot.last_bar_time)
+            self.bot._step(self.stop)
+        self.assertEqual(len(fake.state.positions), 1)
+
+    def test_gives_up_bar_after_three_failures(self):
+        fake.state.reject = 5
+        with two_ais():
+            for _ in range(3):
+                with self.assertRaises(mt.MT5Error):
+                    self.bot._step(self.stop)
+            self.bot._step(self.stop)  # lần thứ 4: nến đã bị bỏ, không gửi lệnh nữa
+        self.assertEqual(fake.state.reject, 2)
+
+    def test_same_error_logged_once(self):
+        class Twice:  # cờ dừng giả: cho vòng lặp chạy đúng 2 lượt, không chờ 5 giây
+            left = 2
+
+            def is_set(self):
+                self.left -= 1
+                return self.left < 0
+
+            def wait(self, seconds):
+                pass
+
+        def fail(stop):
+            raise mt.MT5Error("mất kết nối")
+
+        self.bot._step = fail
+        self.bot._loop(Twice())
+        self.assertEqual([entry["msg"] for entry in self.bot.logs], ["Lỗi: mất kết nối"])
+
+    def test_daily_loss_counts_all_symbols_from_server_midnight(self):
+        now = int(time.time())
+        deal = dict(ticket=1, position_id=1, type=0, volume=1, price=1, swap=0, commission=0, magic=0, comment="",
+                    entry=fake.DEAL_ENTRY_OUT)
+        fake.state.deals = [
+            fake.NS(**deal, symbol="EURUSD", time=now, profit=-400.0),          # mã khác, hôm nay: tính
+            fake.NS(**deal, symbol="XAUUSD", time=now - 86400, profit=-900.0),  # hôm qua: không tính
+        ]
+        fake.state.balance = 9_600.0
+        acc = mt.account()
+        self.assertTrue(self.bot._daily_loss_hit(acc, now))  # lỗ 400 / số dư đầu ngày 10.000 = 4% > 3%
+        fake.state.deals[0].profit = -200.0
+        fake.state.balance = 9_800.0
+        self.assertFalse(self.bot._daily_loss_hit(mt.account(), now))  # 2% < 3%
+
+
+if __name__ == "__main__":
+    unittest.main()

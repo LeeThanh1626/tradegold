@@ -171,7 +171,7 @@ export function TopBar({
   const digits = tick?.digits ?? 2
   return (
     <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 xl:max-w-[1696px] xl:px-16">
         <div className="flex items-center gap-2.5">
           <Logo className="size-8" />
           <div className="leading-tight">

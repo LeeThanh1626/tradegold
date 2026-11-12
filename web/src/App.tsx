@@ -3,7 +3,9 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 
 import { AccountStats } from "@/components/account-stats"
 import { ActivityTabs } from "@/components/activity-tabs"
+import { AiTerminal } from "@/components/ai-terminal"
 import { BotPanel } from "@/components/bot-panel"
+import { CodeRain } from "@/components/code-rain"
 import { DashboardSkeleton } from "@/components/dashboard-skeleton"
 import { LoginScreen } from "@/components/login-screen"
 import { OrderTicket } from "@/components/order-ticket"
@@ -17,9 +19,8 @@ import { useLiveOverview } from "@/hooks/use-live"
 import { useI18n } from "@/lib/i18n"
 import { TIMEFRAMES } from "@/lib/api"
 
-// Thư viện biểu đồ và thư viện 3D (robot AI) chiếm phần lớn dung lượng JS -> tải thành gói riêng, song song với trang
+// Thư viện biểu đồ chiếm phần lớn dung lượng JS -> tải thành gói riêng, song song với trang
 const PriceChart = lazy(() => import("@/components/price-chart").then((m) => ({ default: m.PriceChart })))
-const AiTerminal = lazy(() => import("@/components/ai-terminal").then((m) => ({ default: m.AiTerminal })))
 
 const TF_KEY = "gd:timeframe"
 
@@ -74,7 +75,8 @@ export default function App() {
       {live && ov?.need_login ? (
         <LoginScreen saved={ov.saved} reason={ov.error} />
       ) : (
-        <div className="min-h-svh bg-[radial-gradient(ellipse_80%_40%_at_50%_-10%,rgba(245,158,11,0.08),transparent)]">
+        <div className="isolate min-h-svh bg-[radial-gradient(ellipse_80%_40%_at_50%_-10%,rgba(245,158,11,0.08),transparent)]">
+          <CodeRain />
           <TopBar
             tick={ov?.tick}
             account={ov?.account}
@@ -83,7 +85,7 @@ export default function App() {
             botRunning={!!ov?.bot.running}
           />
 
-          <main className="mx-auto grid max-w-[1600px] gap-4 p-4">
+          <main className="mx-auto grid max-w-[1600px] gap-4 p-4 xl:max-w-[1696px] xl:px-16">
             {problem && (
               <Alert variant="destructive">
                 <PlugZapIcon />
@@ -148,11 +150,7 @@ export default function App() {
               )}
             </div>
           </main>
-          {ov && (
-            <Suspense fallback={null}>
-              <AiTerminal bot={ov.bot} />
-            </Suspense>
-          )}
+          {ov && <AiTerminal bot={ov.bot} />}
         </div>
       )}
       <Toaster position="bottom-right" richColors />

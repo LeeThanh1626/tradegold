@@ -22,7 +22,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { usePoll } from "@/hooks/use-poll"
-import { AI_COLOR, AI_NAME, api, type AiModel, type AiScore, type LogEntry, type Position, type Side } from "@/lib/api"
+import {
+  AI_COLOR,
+  AI_NAME,
+  api,
+  type AiModel,
+  type AiScore,
+  type BacktestSummary,
+  type LogEntry,
+  type Position,
+  type Side,
+} from "@/lib/api"
 import { money, num, pnlClass, serverTime, signed } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -327,6 +337,43 @@ function BtStat({ label, children }: { label: string; children: React.ReactNode 
   )
 }
 
+/** Một khối kết quả backtest. Hai khối đặt cạnh nhau: luật của bot (có bộ lọc kỹ thuật) và khi bỏ bộ lọc. */
+function BtSummary({
+  title,
+  sum,
+  currency,
+  primary,
+}: {
+  title: string
+  sum: BacktestSummary
+  currency: string
+  primary?: boolean
+}) {
+  const { t } = useI18n()
+  const signedMoney = (v: number) => (v > 0 ? "+" : "") + money(v, currency)
+  return (
+    <div className={cn("grid content-start gap-2 rounded-xl border p-3", primary && "border-primary/40 bg-primary/5")}>
+      <p className="text-xs font-medium">{title}</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <BtStat label={t("bt.total")}>
+          <span className={pnlClass(sum.total)}>{signedMoney(sum.total)}</span>
+        </BtStat>
+        <BtStat label={t("bt.trades")}>{sum.trades}</BtStat>
+        <BtStat label={t("bt.winRate")}>
+          {sum.trades ? `${num((sum.wins / sum.trades) * 100, 0)}% (${sum.wins}/${sum.trades})` : "—"}
+        </BtStat>
+        <BtStat label={t("bt.avg")}>
+          <span className={pnlClass(sum.avg)}>{signedMoney(sum.avg)}</span>
+        </BtStat>
+        <BtStat label={t("bt.pf")}>{sum.profit_factor === null ? "—" : num(sum.profit_factor, 2)}</BtStat>
+        <BtStat label={t("bt.dd")}>
+          <span className={sum.max_drawdown ? "text-down" : undefined}>{money(-sum.max_drawdown, currency)}</span>
+        </BtStat>
+      </div>
+    </div>
+  )
+}
+
 /** Chạy lại luật của bot trên nến cũ (chạy nền ở server); tab này chỉ hỏi tiến độ và hiện kết quả. */
 function Backtest({ timeframe, digits, lot }: { timeframe: string; digits: number; lot: number }) {
   const { t } = useI18n()
@@ -334,7 +381,6 @@ function Backtest({ timeframe, digits, lot }: { timeframe: string; digits: numbe
   const [failed, setFailed] = useState<string>()
   const { data: st, error, refresh } = usePoll(api.backtest, 1500)
   const r = st?.result
-  const signedMoney = (v: number) => (v > 0 ? "+" : "") + money(v, r?.currency)
 
   const run = async () => {
     try {
@@ -387,21 +433,9 @@ function Backtest({ timeframe, digits, lot }: { timeframe: string; digits: numbe
       {(failed ?? st?.error ?? error) && <p className="text-sm text-destructive">{failed ?? st?.error ?? error}</p>}
       {r && (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-            <BtStat label={t("bt.total")}>
-              <span className={pnlClass(r.total)}>{signedMoney(r.total)}</span>
-            </BtStat>
-            <BtStat label={t("bt.trades")}>{r.trades}</BtStat>
-            <BtStat label={t("bt.winRate")}>
-              {r.trades ? `${num((r.wins / r.trades) * 100, 0)}% (${r.wins}/${r.trades})` : "—"}
-            </BtStat>
-            <BtStat label={t("bt.avg")}>
-              <span className={pnlClass(r.avg)}>{signedMoney(r.avg)}</span>
-            </BtStat>
-            <BtStat label={t("bt.pf")}>{r.profit_factor === null ? "—" : num(r.profit_factor, 2)}</BtStat>
-            <BtStat label={t("bt.dd")}>
-              <span className={r.max_drawdown ? "text-down" : undefined}>{money(-r.max_drawdown, r.currency)}</span>
-            </BtStat>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <BtSummary title={t("bt.withFilter", { n: r.signals.ta })} sum={r} currency={r.currency} primary />
+            <BtSummary title={t("bt.noFilter", { n: r.signals.both })} sum={r.no_filter} currency={r.currency} />
           </div>
           {r.list.length > 0 && (
             <ScrollArea className="h-72">
@@ -443,6 +477,7 @@ function Backtest({ timeframe, digits, lot }: { timeframe: string; digits: numbe
               to: serverTime(r.to),
               k: r.signals.kronos,
               b: r.signals.both,
+              ta: r.signals.ta,
               spread: num(r.spread, digits),
             })}
           </p>

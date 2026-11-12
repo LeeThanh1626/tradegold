@@ -16,6 +16,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -55,7 +56,16 @@ export const BotPanel = memo(function BotPanel({
   const [saving, setSaving] = useState(false)
   const vol = Number(lot)
   const validLot = vol > 0 && Math.abs(Math.round(vol * 100) - vol * 100) < 1e-6
-  const dirty = tf !== s.timeframe || vol !== s.volume
+  const [loss, setLoss] = useState(String(s.max_daily_loss_pct))
+  const [ignoreLoss, setIgnoreLoss] = useState(s.ignore_daily_loss)
+  const lossPct = Number(loss)
+  const validLoss = lossPct > 0 && lossPct <= 100
+  const dirty =
+    tf !== s.timeframe ||
+    vol !== s.volume ||
+    lossPct !== s.max_daily_loss_pct ||
+    ignoreLoss !== s.ignore_daily_loss
+  const canApply = dirty && validLot && validLoss
   // Số liệu tự tính theo khung + lot đang nhập (chưa cần bấm Áp dụng), làm mới mỗi 5 giây theo ATR mới
   const plan = usePoll(() => (validLot ? api.botPlan(tf, vol) : Promise.resolve(undefined)), 5000, [tf, lot])
   const p = plan.data
@@ -64,12 +74,19 @@ export const BotPanel = memo(function BotPanel({
   useEffect(() => {
     setTf(s.timeframe)
     setLot(String(s.volume))
-  }, [s.timeframe, s.volume])
+    setLoss(String(s.max_daily_loss_pct))
+    setIgnoreLoss(s.ignore_daily_loss)
+  }, [s.timeframe, s.volume, s.max_daily_loss_pct, s.ignore_daily_loss])
 
   const apply = async () => {
     setSaving(true)
     try {
-      await api.botSettings({ timeframe: tf, volume: vol })
+      await api.botSettings({
+        timeframe: tf,
+        volume: vol,
+        max_daily_loss_pct: lossPct,
+        ignore_daily_loss: ignoreLoss,
+      })
       toast.success(t("bot.applied", { tf, lot: vol }))
     } catch (e) {
       toast.error(t("bot.applyFail"), { description: (e as Error).message })
@@ -164,6 +181,37 @@ export const BotPanel = memo(function BotPanel({
           </ToggleGroup>
         </div>
         <div className="grid gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="bot-loss">{t("bot.dailyLoss")}</Label>
+            <Label className="text-xs font-normal text-muted-foreground">
+              <Checkbox checked={ignoreLoss} onCheckedChange={(v) => setIgnoreLoss(v === true)} />
+              {t("bot.ignoreLoss")}
+            </Label>
+          </div>
+          <div className="relative">
+            <Input
+              id="bot-loss"
+              type="number"
+              min={0.1}
+              max={100}
+              step={0.5}
+              inputMode="decimal"
+              className="pr-8 font-mono tabular-nums"
+              aria-invalid={!validLoss}
+              disabled={ignoreLoss}
+              value={loss}
+              onChange={(e) => setLoss(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && canApply && apply()}
+            />
+            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+              %
+            </span>
+          </div>
+          <p className={cn("text-xs", ignoreLoss ? "text-destructive" : "text-muted-foreground")}>
+            {ignoreLoss ? t("bot.ignoreLossWarn") : t("bot.dailyLossHint", { pct: validLoss ? lossPct : "—" })}
+          </p>
+        </div>
+        <div className="grid gap-1.5">
           <Label htmlFor="bot-lot" className="justify-between">
             {t("bot.lot")}
             <span className="text-xs font-normal text-muted-foreground">{t("bot.lotHint")}</span>
@@ -179,9 +227,9 @@ export const BotPanel = memo(function BotPanel({
               aria-invalid={!validLot}
               value={lot}
               onChange={(e) => setLot(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && dirty && validLot && apply()}
+              onKeyDown={(e) => e.key === "Enter" && canApply && apply()}
             />
-            <Button onClick={apply} disabled={!dirty || !validLot || saving}>
+            <Button onClick={apply} disabled={!canApply || saving}>
               {saving ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
               {t("bot.apply")}
             </Button>
@@ -220,7 +268,6 @@ export const BotPanel = memo(function BotPanel({
             <p className="text-xs text-muted-foreground">{t("bot.planHint", { tf, atr: num(p.atr) })}</p>
           )}
         </div>
-        <Row label={t("bot.dailyLoss")}>{s.max_daily_loss_pct}%</Row>
       </CardContent>
 
       <AlertDialog open={confirmStart} onOpenChange={(o) => !busy && setConfirmStart(o)}>

@@ -62,6 +62,7 @@ export interface BotSettings {
   tp_atr: number
   max_positions: number
   max_daily_loss_pct: number
+  ignore_daily_loss: boolean
   ai_min_atr: number
 }
 
@@ -175,7 +176,16 @@ export interface BacktestTrade {
   profit: number
 }
 
-export interface BacktestResult {
+export interface BacktestSummary {
+  trades: number
+  wins: number
+  total: number
+  avg: number
+  profit_factor: number | null
+  max_drawdown: number
+}
+
+export interface BacktestResult extends BacktestSummary {
   symbol: string
   tf: string
   volume: number
@@ -184,13 +194,8 @@ export interface BacktestResult {
   bars: number
   from: number
   to: number
-  signals: { kronos: number; both: number }
-  trades: number
-  wins: number
-  total: number
-  avg: number
-  profit_factor: number | null
-  max_drawdown: number
+  signals: { kronos: number; both: number; ta: number }
+  no_filter: BacktestSummary // cùng đoạn nến nhưng bỏ bộ lọc kỹ thuật (chỉ cần hai AI cùng hướng)
   list: BacktestTrade[]
 }
 
@@ -254,7 +259,7 @@ export const api = {
   logout: () => post<{ ok: boolean }>("/api/logout"),
   botStart: () => post<BotStatus>("/api/bot/start"),
   botStop: () => post<BotStatus>("/api/bot/stop"),
-  botSettings: (body: { timeframe: string; volume: number }) =>
+  botSettings: (body: { timeframe: string; volume: number; max_daily_loss_pct: number; ignore_daily_loss: boolean }) =>
     request<BotStatus>("/api/bot/settings", { method: "PUT", body: JSON.stringify(body) }),
   botPlan: (tf: string, volume: number) => request<BotPlan>(`/api/bot/plan?tf=${tf}&volume=${volume}`),
 }

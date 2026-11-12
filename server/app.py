@@ -260,12 +260,14 @@ def bot_stop():
 class BotSettingsIn(BaseModel):
     timeframe: str
     volume: float = Field(gt=0)
+    max_daily_loss_pct: float
+    ignore_daily_loss: bool
 
 
 @app.put("/api/bot/settings")
 def bot_settings(body: BotSettingsIn):
     try:
-        bot.update(body.timeframe, body.volume)
+        bot.update(body.timeframe, body.volume, body.max_daily_loss_pct, body.ignore_daily_loss)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return bot.status()

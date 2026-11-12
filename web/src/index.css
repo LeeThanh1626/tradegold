@@ -132,7 +132,7 @@
     @apply font-sans;
     }
 }
-/* Mặt robot AI phẳng (máy không có WebGL và ảnh đại diện trong khung chat): lơ lửng + chớp mắt */
+/* Mặt robot AI (nút mở khung chat và ảnh đại diện trong khung chat): lơ lửng + chớp mắt */
 @keyframes gd-float {
   0%, 100% { transform: translateY(0) rotate(-3deg); }
   50% { transform: translateY(-9px) rotate(3deg); }

@@ -60,8 +60,9 @@ class RunTest(unittest.TestCase):
     def test_runs_in_background_with_same_rules_as_bot(self):
         fake.reset()
         mt._logged_out, mt._retry_at = False, 0.0
-        up = patch.multiple(  # hai AI giả: cùng đoán tăng mạnh ở mọi nến
+        up = patch.multiple(  # hai AI giả: cùng đoán tăng mạnh ở mọi nến; bộ lọc kỹ thuật giả: chặn nến xen kẽ
             "server.backtest",
+            ta_block=lambda sig, closed: "chặn" if (closed[-1]["time"] // 900) % 2 else None,
             predicted_moves=lambda bars, tf, idxs, ctx, horizon, samples: {i: 500.0 for i in idxs},
             chronos_quantiles=lambda series, horizon: np.full((len(series), horizon, 3), series[0][-1] + 100),
         )
@@ -72,10 +73,13 @@ class RunTest(unittest.TestCase):
         st = backtest.status()
         self.assertIsNone(st["error"])
         r = st["result"]
-        self.assertEqual((st["done"], r["bars"], r["signals"]), (60, 60, {"kronos": 60, "both": 60}))
+        self.assertEqual((st["done"], r["bars"], r["signals"]), (60, 60, {"kronos": 60, "both": 60, "ta": 30}))
         self.assertGreater(r["trades"], 0)
         self.assertTrue(all(t["side"] == "buy" for t in r["list"]))
         self.assertAlmostEqual(r["total"], sum(t["profit"] for t in r["list"]))
+        # kết quả so sánh "không có bộ lọc": cùng các chỉ số, tính từ tín hiệu của riêng hai AI
+        self.assertEqual(set(r["no_filter"]), set(backtest.summarize([])))
+        self.assertGreater(r["no_filter"]["trades"], 0)
 
 
 if __name__ == "__main__":

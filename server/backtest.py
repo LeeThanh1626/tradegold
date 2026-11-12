@@ -1,5 +1,5 @@
 """Backtest: chạy lại đúng luật vào/ra lệnh của bot trên nến cũ của mã + khung đang chọn để xem lãi/lỗ.
-Cùng cấu hình AI với bot (Kronos 400 nến x 8 kịch bản, Chronos xác nhận) nên chậm: khoảng 2 giây mỗi nến trên CPU,
+Cùng cấu hình với bot (Kronos 400 nến x 8 kịch bản, Chronos xác nhận, bộ lọc kỹ thuật) nên chậm: khoảng 2 giây mỗi nến trên CPU,
 vì vậy chạy nền và báo tiến độ. Chỉ để tham khảo: kết quả quá khứ không nói trước được tương lai.
 
 Giả định: vào lệnh ở giá mở của nến ngay sau nến ra tín hiệu; chênh lệch mua/bán (spread) cố định bằng spread lúc
@@ -10,7 +10,7 @@ import threading
 from . import config, mt5_client as mt
 from .bot import BotSettings
 from .forecast import LOOKBACK, PATHS, chronos_quantiles, predicted_moves
-from .strategy import AI_HORIZON, atr, confirmed, signal
+from .strategy import AI_HORIZON, atr, confirmed, signal, ta_block
 
 CHUNK = 16  # số nến mỗi lô Kronos: đủ lớn để nhanh, đủ nhỏ để tiến độ nhích đều
 
@@ -95,7 +95,8 @@ def _run(tf: str, volume: float, n: int) -> dict | None:
         q = chronos_quantiles([closes[i - LOOKBACK + 1:i + 1] for i in part], AI_HORIZON)
         chronos.update({i: float(q[j, -1, 1]) - closes[i] for j, i in enumerate(part)})
 
-    signals, kronos_n = {}, 0
+    # signals: đúng luật của bot (có bộ lọc kỹ thuật). unfiltered: chỉ cần hai AI cùng hướng, để so bộ lọc giúp hay hại
+    signals, unfiltered, kronos_n = {}, {}, 0
     for k in range(0, len(idxs), CHUNK):
         if _stop.is_set():
             return None
@@ -105,17 +106,30 @@ def _run(tf: str, volume: float, n: int) -> dict | None:
             a = atr(bars[i - s.atr_period:i + 1], s.atr_period)
             sig = signal(moves[i], a, s.ai_min_atr)
             kronos_n += bool(sig)
-            signals[i] = (sig if sig and confirmed(sig, chronos[i]) else None, a)
+            if sig and not confirmed(sig, chronos[i]):
+                sig = None
+            unfiltered[i] = (sig, a)
+            if sig and ta_block(sig, bars[i - LOOKBACK + 1:i + 1]):  # cùng 400 nến đã đóng mà bot xét
+                sig = None
+            signals[i] = (sig, a)
         _state["done"] = k + len(part)
 
-    trades = simulate(bars, signals, spread, s)
-    for t in trades:
-        t["profit"] *= money
+    def trades_of(sigs):
+        trades = simulate(bars, sigs, spread, s)
+        for t in trades:
+            t["profit"] *= money
+        return trades
+
+    def count(sigs):
+        return sum(sig is not None for sig, _ in sigs.values())
+
+    trades = trades_of(signals)
     return {
         "symbol": config.SYMBOL, "tf": tf, "volume": volume, "currency": account["currency"], "spread": spread,
         "bars": len(idxs), "from": bars[idxs[0]]["time"], "to": bars[-1]["time"],
-        "signals": {"kronos": kronos_n, "both": sum(sig is not None for sig, _ in signals.values())},
+        "signals": {"kronos": kronos_n, "both": count(unfiltered), "ta": count(signals)},
         **summarize(trades),
+        "no_filter": summarize(trades_of(unfiltered)),
         "list": trades[::-1][:200],  # mới nhất lên đầu
     }
 

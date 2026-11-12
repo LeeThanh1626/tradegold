@@ -757,7 +757,7 @@ function PriceChartView({ symbol, digits, timeframe, onTimeframeChange, position
           className="relative min-w-0 flex-1 transition-[height] duration-300"
           style={{ height: 460 + subCount * 110 }}
         >
-          <div ref={container} data-ai-focus className="size-full" />
+          <div ref={container} className="size-full" />
           {activeTool && (
             <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 animate-in rounded-full border bg-popover/90 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur fade-in">
               <CheckIcon className="mr-1 inline size-3 text-primary" />

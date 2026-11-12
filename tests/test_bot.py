@@ -16,9 +16,10 @@ def rising(bars, tf, n):
     return {"candles": [{"close": bars[-2]["close"] + 500}] * n}
 
 
-def two_ais(kronos=rising, chronos=+100.0):
-    """Thay cả hai AI của bot bằng bản giả. chronos: mức chênh Chronos dự đoán so với giá đóng cuối."""
-    return patch.multiple("server.bot", forecast=kronos,
+def two_ais(kronos=rising, chronos=+100.0, ta=None):
+    """Thay cả hai AI của bot bằng bản giả. chronos: mức chênh Chronos dự đoán so với giá đóng cuối.
+    ta: lý do bộ lọc kỹ thuật chặn lệnh (None = cho vào). Nến giả chạy theo giờ thật nên không dùng bộ lọc thật."""
+    return patch.multiple("server.bot", forecast=kronos, ta_block=lambda sig, closed: ta,
                           chronos_quantiles=lambda series, horizon: np.full((1, horizon, 3), series[0][-1] + chronos))
 
 
@@ -67,6 +68,13 @@ class BotTest(unittest.TestCase):
             self.assertEqual(fake.state.positions, [])
             self.assertIsNone(self.bot.last_signal)
         self.assertIn("hai AI ngược hướng", self.bot.logs[0]["msg"])
+
+    def test_stays_out_when_technical_filter_blocks(self):
+        with two_ais(ta="RSI 82 đang quá mua"):
+            self.bot._step(self.stop)
+        self.assertEqual(fake.state.positions, [])
+        self.assertIsNone(self.bot.last_signal)
+        self.assertIn("bộ lọc kỹ thuật: RSI 82 đang quá mua", self.bot.logs[0]["msg"])
 
     def test_retries_same_bar_after_broker_reject(self):
         fake.state.reject = 1
@@ -118,6 +126,21 @@ class BotTest(unittest.TestCase):
         fake.state.deals[0].profit = -200.0
         fake.state.balance = 9_800.0
         self.assertFalse(self.bot._daily_loss_hit(mt.account(), now))  # 2% < 3%
+
+    def test_daily_loss_limit_is_adjustable_and_can_be_ignored(self):
+        fake.state.deals = [fake.NS(ticket=1, position_id=1, type=0, volume=1, price=1, swap=0, commission=0, magic=0,
+                                    comment="", entry=fake.DEAL_ENTRY_OUT, symbol="XAUUSD", time=int(time.time()),
+                                    profit=-200.0)]
+        fake.state.balance = 9_800.0  # hôm nay lỗ 2% số dư đầu ngày
+        self.bot.update("M15", 0.01, 1.5, False)  # hạ giới hạn xuống 1.5% -> đã chạm
+        with two_ais():
+            self.bot._step(self.stop)
+            self.assertEqual(fake.state.positions, [])
+            self.bot.update("M15", 0.01, 1.5, True)  # bỏ qua giới hạn -> bot vào lệnh
+            self.bot._step(self.stop)
+        self.assertEqual(len(fake.state.positions), 1)
+        with self.assertRaises(ValueError):
+            self.bot.update("M15", 0.01, 0, False)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,8 @@
 ﻿; Bộ cài Gold Desk (Inno Setup 6). Build bằng packaging\build.bat
-#define AppVer "1.1.0"
+; build.bat truyền /DAppVer=<VERSION trong server\updater.py>
+#ifndef AppVer
+  #define AppVer "0.0.0"
+#endif
 
 [Setup]
 AppId={{5CD4B59B-8A9C-4B54-BD98-4C2AC4C1B280}
@@ -14,7 +17,8 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=Output
-OutputBaseFilename=GoldDesk-Setup-{#AppVer}
+; tên cố định để link releases/latest/download/GoldDesk-Setup.exe luôn trỏ tới bản mới nhất
+OutputBaseFilename=GoldDesk-Setup
 SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\GoldDesk.exe
 Compression=lzma2/ultra64
@@ -37,3 +41,5 @@ Name: "{autodesktop}\Gold Desk"; Filename: "{app}\GoldDesk.exe"; Tasks: desktopi
 
 [Run]
 Filename: "{app}\GoldDesk.exe"; Description: "{cm:LaunchProgram,Gold Desk}"; Flags: nowait postinstall skipifsilent
+; app tự cập nhật (cài im lặng): mở lại app nhưng không mở thêm tab trình duyệt
+Filename: "{app}\GoldDesk.exe"; Parameters: "--no-browser"; Flags: nowait; Check: WizardSilent

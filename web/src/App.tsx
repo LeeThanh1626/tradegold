@@ -10,6 +10,7 @@ import { DashboardSkeleton } from "@/components/dashboard-skeleton"
 import { LoginScreen } from "@/components/login-screen"
 import { OrderTicket } from "@/components/order-ticket"
 import { TopBar } from "@/components/top-bar"
+import { UpdateDialog } from "@/components/update-dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Toaster } from "@/components/ui/sonner"
@@ -153,6 +154,7 @@ export default function App() {
           {ov && <AiTerminal bot={ov.bot} />}
         </div>
       )}
+      <UpdateDialog />
       <Toaster position="bottom-right" richColors />
     </TooltipProvider>
   )

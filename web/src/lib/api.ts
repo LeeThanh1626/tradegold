@@ -235,6 +235,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })
 
+export interface UpdateStatus {
+  current: string
+  latest: string | null
+  available: boolean
+  notes: string // ghi chú phát hành (markdown) của bản mới nhất trên GitHub
+  url: string
+  can_install: boolean // chỉ bản cài .exe mới tự cài được; chạy bằng run.bat thì mở trang GitHub
+  install: { state: "idle" | "downloading" | "installing" | "error"; progress: number; error: string | null }
+}
+
 export const api = {
   candles: (tf: string, count = 400) => request<CandlesResponse>(`/api/candles?tf=${tf}&count=${count}`),
   analysis: (tf: string) => request<Analysis>(`/api/analysis?tf=${tf}`),
@@ -262,4 +272,6 @@ export const api = {
   botSettings: (body: { timeframe: string; volume: number; max_daily_loss_pct: number; ignore_daily_loss: boolean }) =>
     request<BotStatus>("/api/bot/settings", { method: "PUT", body: JSON.stringify(body) }),
   botPlan: (tf: string, volume: number) => request<BotPlan>(`/api/bot/plan?tf=${tf}&volume=${volume}`),
+  update: () => request<UpdateStatus>("/api/update"),
+  updateInstall: () => post<UpdateStatus["install"]>("/api/update/install"),
 }

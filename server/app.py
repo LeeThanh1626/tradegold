@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import threading
 import time
 from urllib.parse import urlsplit
@@ -9,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, mt5_client as mt
+from . import config, mt5_client as mt, updater
 from .analysis import analyze
 from .bot import bot
 
@@ -285,6 +286,24 @@ def bot_plan(tf: str = "M15", volume: float = 0.01):
 def bot_logs():
     return list(bot.logs)
 
+
+
+@app.get("/api/update")
+def update_status():
+    return updater.status()
+
+
+def _exit_for_update():
+    bot.stop()  # lệnh đang mở vẫn còn trên sàn với SL/TP
+    os._exit(0)
+
+
+@app.post("/api/update/install")
+def update_install():
+    try:
+        return updater.install(_exit_for_update)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 dist = config.RESOURCE_DIR / "web" / "dist"
 if dist.exists():

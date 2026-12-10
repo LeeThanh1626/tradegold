@@ -2,6 +2,21 @@
 
 Dashboard web (React + shadcn/ui) + bot tự động (Python) điều khiển tài khoản MT5 trên máy Windows của bạn.
 
+## Tải về
+
+⬇️ **[Tải Gold Desk cho Windows (x64)](https://github.com/LeeThanh1626/tradegold/releases/latest/download/GoldDesk-Setup.exe)**
+
+Mọi phiên bản và ghi chú phát hành: [Releases](https://github.com/LeeThanh1626/tradegold/releases) · [CHANGELOG.md](CHANGELOG.md).
+
+Chạy bộ cài (không cần quyền admin, cài cho người dùng hiện tại). Máy cần có **terminal MetaTrader 5** (xem *Cài đặt lần đầu* bên dưới); không cần Python hay Node.
+
+**Cập nhật:** khi có bản mới trên GitHub, app đang mở sẽ hiện popup kèm danh sách tính năng mới (kiểm tra lúc mở app và mỗi 30 phút):
+- **Cập nhật ngay**: app tự tải bộ cài, tắt (bot dừng, lệnh đang mở vẫn còn trên sàn với SL/TP), cài im lặng rồi tự mở lại; tab trình duyệt đang mở tự tải lại giao diện mới.
+- **Để sau**: đóng popup, nút **Cập nhật vX.Y.Z** ở góc trái dưới để mở lại.
+- **Bỏ qua bản này**: không nhắc bản đó nữa (bản mới hơn vẫn nhắc).
+
+Chạy bằng `run.bat` (mã nguồn) thì popup chỉ có nút mở trang GitHub. Bản 1.1.0 trở về trước chưa có tự cập nhật: cài đè bản mới một lần bằng link trên.
+
 ## Cài đặt lần đầu
 
 1. **Cài terminal MetaTrader 5** (bắt buộc — thư viện Python nói chuyện với terminal, không gọi thẳng lên sàn):
@@ -62,13 +77,19 @@ Các mức cố định nằm trong `BotSettings` ở `server/bot.py`.
 
 ## Đóng gói bộ cài để chia sẻ
 
-Nhấp đúp **`packaging\build.bat`** → ra `packaging\Output\GoldDesk-Setup-<phiên bản>.exe` (cần .venv đã cài `requirements.txt`, Node, [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+Nhấp đúp **`packaging\build.bat`** → ra `packaging\Output\GoldDesk-Setup.exe` (cần .venv đã cài `requirements.txt`, Node, [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 - Bộ cài kèm sẵn Python, PyTorch và các mô hình Kronos + Chronos: máy nhận **không cần cài Python/Node**, chỉ cần terminal MT5.
 - Cài cho người dùng hiện tại (không cần quyền admin) vào `%LOCALAPPDATA%\Programs\Gold Desk`, có shortcut Start menu / Desktop và mục gỡ cài đặt.
 - Bản cài **không có cửa sổ console**: mở app thì hiện icon thỏi vàng dưới khay hệ thống (góc phải taskbar) và tự mở trình duyệt. Bấm vào icon: **Mở Gold Desk** · **Bot tự động** (bật có hỏi xác nhận / tắt) · **Thoát Gold Desk** (tắt app, bot dừng; lệnh đang mở vẫn còn trên sàn với SL/TP). Mở app lần nữa khi đang chạy thì chỉ mở trình duyệt. Log ghi ở `%APPDATA%\GoldDesk\golddesk.log`.
 - Cấu hình nằm ở `%APPDATA%\GoldDesk\.env` (shortcut **Sửa cấu hình Gold Desk** trong Start menu). Bộ cài **không** mang theo `.env` của máy build, nên mật khẩu MT5 của bạn không bị chia sẻ.
-- Đổi phiên bản: sửa `AppVer` trong `packaging\GoldDesk.iss`.
+- Phiên bản lấy từ `VERSION` trong `server/updater.py` (app so số này với release trên GitHub).
+
+### Phát hành bản mới lên GitHub
+
+1. Tăng `VERSION` trong `server/updater.py` (vd `1.3.0`) và thêm mục `## 1.3.0` vào đầu `CHANGELOG.md` (nội dung này hiện trong popup cập nhật).
+2. Commit, rồi đẩy tag cùng số: `git tag v1.3.0` và `git push origin main v1.3.0`.
+3. GitHub Actions (`.github/workflows/release.yml`) build bộ cài trên Windows (khoảng 20–40 phút) và tạo Release kèm `GoldDesk-Setup.exe`. Tag khác `VERSION` hoặc CHANGELOG thiếu mục thì workflow báo lỗi, không phát hành.
 - Windows SmartScreen có thể cảnh báo "unknown publisher" vì bộ cài chưa ký số; người nhận bấm **More info → Run anyway**.
 
 ## Cấu trúc
@@ -83,6 +104,7 @@ server/            Backend Python (FastAPI)
   compare.py       Bảng điểm So sánh AI trên nến cũ
   backtest.py      Backtest: chạy lại luật của bot trên nến cũ, tính lãi/lỗ
   analysis.py      Tự phân tích Smart Money Concepts
+  updater.py       Phiên bản app, kiểm tra release mới trên GitHub, tải và cài bản cập nhật
   kronos/          Mã mô hình Kronos chép từ github.com/shiyu-coder/Kronos (MIT, giữ LICENSE)
   app.py           API /api/* và phục vụ giao diện
 launcher.py        Điểm vào của GoldDesk.exe (server + icon khay + mở trình duyệt); chạy thử: .venv\Scripts\python launcher.py

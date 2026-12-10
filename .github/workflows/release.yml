@@ -1,0 +1,50 @@
+# Đẩy tag v<phiên bản> (vd v1.2.0) -> build bộ cài trên Windows và tạo GitHub Release kèm GoldDesk-Setup.exe.
+# App đang mở trên máy người dùng thấy release mới và hiện popup cập nhật.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Kiểm tra tag khớp VERSION và lấy ghi chú phát hành
+        shell: python
+        run: |
+          import os, re
+          tag = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          ver = re.search(r'^VERSION = "(.+?)"', open("server/updater.py", encoding="utf-8").read(), re.M)[1]
+          assert tag == ver, f"Tag v{tag} khác VERSION {ver} trong server/updater.py"
+          m = re.search(rf"^## {re.escape(ver)}\s*\n(.*?)(?=^## |\Z)", open("CHANGELOG.md", encoding="utf-8").read(), re.M | re.S)
+          assert m, f"CHANGELOG.md chưa có mục ## {ver}"
+          open("release-notes.md", "w", encoding="utf-8").write(m[1].strip() + "\n")
+
+      - name: Cài thư viện Python và Inno Setup
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install -r requirements.txt
+          choco install innosetup -y --no-progress
+
+      - name: Build bộ cài
+        run: packaging\build.bat
+        shell: cmd
+
+      - name: Tạo GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME packaging/Output/GoldDesk-Setup.exe --title "Gold Desk $env:GITHUB_REF_NAME" --notes-file release-notes.md

@@ -1,5 +1,5 @@
 @echo off
-rem Tao bo cai packaging\Output\GoldDesk-Setup-<version>.exe
+rem Tao bo cai packaging\Output\GoldDesk-Setup.exe (phien ban = VERSION trong server\updater.py)
 rem Can: .venv da cai requirements.txt + pyinstaller, Node, Inno Setup 6.
 cd /d %~dp0..
 set ROOT=%CD%
@@ -32,6 +32,9 @@ echo [3/4] Dong goi GoldDesk.exe bang PyInstaller...
   launcher.py || exit /b 1
 
 echo [4/4] Tao bo cai bang Inno Setup...
-"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" packaging\GoldDesk.iss || exit /b 1
+for /f "tokens=3" %%v in ('findstr /b /c:"VERSION = " server\updater.py') do set VER=%%~v
+set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+if not exist "%ISCC%" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+"%ISCC%" /DAppVer=%VER% packaging\GoldDesk.iss || exit /b 1
 
 echo Xong: packaging\Output

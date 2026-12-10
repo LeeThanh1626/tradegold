@@ -1,6 +1,7 @@
 """Điểm vào của bản đóng gói GoldDesk.exe: chạy server, mở trình duyệt và đặt icon dưới khay hệ thống.
 Menu khay: Mở Gold Desk · Bật/tắt bot · Thoát (tắt app, bot dừng; lệnh đang mở vẫn còn trên sàn với SL/TP).
-`GoldDesk.exe --check`: chỉ kiểm tra mô hình Kronos và Chronos trong gói chạy được, không mở server."""
+`GoldDesk.exe --check`: chỉ kiểm tra mô hình Kronos và Chronos trong gói chạy được, không mở server.
+`GoldDesk.exe --no-browser`: chạy mà không mở trình duyệt (bộ cài dùng khi mở lại app sau khi tự cập nhật)."""
 
 import ctypes
 import os
@@ -110,7 +111,8 @@ def main():
     from server.app import app
     server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
-    threading.Timer(1.5, webbrowser.open, [URL]).start()
+    if "--no-browser" not in sys.argv:  # mở lại sau khi tự cập nhật: tab cũ của trình duyệt tự tải lại
+        threading.Timer(1.5, webbrowser.open, [URL]).start()
     print(f"Gold Desk đang chạy tại {URL}")
     tray(server)
     os._exit(0)  # thoát hẳn kể cả luồng bot/server còn đang chờ

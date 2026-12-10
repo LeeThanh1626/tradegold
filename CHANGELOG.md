@@ -1,0 +1,12 @@
+# Nhật ký thay đổi
+
+Mỗi bản phát hành là một mục `## <phiên bản>`. Nội dung mục này hiện trong popup cập nhật của app.
+
+## 1.2.0
+
+- **Tự cập nhật**: app kiểm tra bản mới trên GitHub khi mở và mỗi 30 phút; có bản mới thì hiện popup kèm danh sách tính năng mới. Chọn *Cập nhật ngay* (app tự tải bộ cài, cài và mở lại), *Để sau* hoặc *Bỏ qua bản này*.
+- **Bot**: nhập % lỗ tối đa mỗi ngày và ô "Bỏ qua giới hạn lỗ" ở khung Bot tự động.
+- **Bộ lọc kỹ thuật**: sau khi Kronos và Chronos cùng hướng, EMA9/EMA21, RSI 14 hoặc xu hướng BOS/CHoCH ngược tín hiệu thì bot đứng ngoài; nhật ký ghi rõ lý do.
+- **Backtest**: hiện hai kết quả cạnh nhau, có bộ lọc (luật của bot) và không có bộ lọc.
+- Sửa lỗi server chậm làm request dồn lại khiến giao diện treo "pending".
+- Giao diện: bỏ robot 3D, giữ khung chat nhật ký AI; thêm dải mã số 0/1 chạy ở hai mép màn hình.

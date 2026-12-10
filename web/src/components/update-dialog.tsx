@@ -29,20 +29,20 @@ function skipped() {
   }
 }
 
-/** Ghi chú phát hành dạng markdown đơn giản: dòng "- " thành mục danh sách, bỏ ký hiệu ** in đậm. */
+/** Ghi chú phát hành dạng markdown đơn giản: dòng "- " thành mục danh sách, bỏ ký hiệu * in đậm/nghiêng. */
 function Notes({ text }: { text: string }) {
   const lines = text
     .split(/\r?\n/)
-    .map((l) => l.replaceAll("**", "").trim())
+    .map((l) => l.trim())
     .filter(Boolean)
   return (
     <ul className="grid max-h-64 list-disc gap-1 overflow-y-auto pl-5 text-left text-sm">
       {lines.map((l, i) =>
         /^[-*] /.test(l) ? (
-          <li key={i}>{l.slice(2)}</li>
+          <li key={i}>{l.slice(2).replaceAll("*", "")}</li>
         ) : (
           <li key={i} className="-ml-5 list-none font-medium">
-            {l.replace(/^#+ /, "")}
+            {l.replace(/^#+ /, "").replaceAll("*", "")}
           </li>
         ),
       )}

@@ -2,6 +2,13 @@
 
 Mỗi bản phát hành là một mục `## <phiên bản>`. Nội dung mục này hiện trong popup cập nhật của app.
 
+## 1.3.0
+
+- **Mỗi tab một mã**: mở thêm tab trình duyệt và chọn mã khác để xem biểu đồ, đặt lệnh, xem vị thế và lịch sử của nhiều mã song song. Đổi mã ở một tab không ảnh hưởng tab khác; F5 vẫn giữ mã của tab.
+- Đổi mã không còn phải tắt bot hay đóng lệnh của mã cũ trước.
+- **Bot** giao dịch mã của tab bấm bật bot và giữ mã đó tới khi tắt; các tab khác hiện "Đang chạy trên <mã>".
+- Popup cập nhật: ghi chú phát hành không còn hiện dấu * thừa.
+
 ## 1.2.0
 
 - **Tự cập nhật**: app kiểm tra bản mới trên GitHub khi mở và mỗi 30 phút; có bản mới thì hiện popup kèm danh sách tính năng mới. Chọn *Cập nhật ngay* (app tự tải bộ cài, cài và mở lại), *Để sau* hoặc *Bỏ qua bản này*.

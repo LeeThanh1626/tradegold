@@ -11,7 +11,7 @@ import urllib.request
 
 from . import config
 
-VERSION = "1.2.0"  # đổi ở đây khi ra bản mới; build.bat lấy số này đặt cho bộ cài
+VERSION = "1.3.0"  # đổi ở đây khi ra bản mới; build.bat lấy số này đặt cho bộ cài
 REPO = "LeeThanh1626/tradegold"
 ASSET = "GoldDesk-Setup.exe"
 CHECK_EVERY = 30 * 60  # GitHub cho 60 lần gọi/giờ khi không đăng nhập -> nhớ kết quả 30 phút

@@ -7,7 +7,7 @@ bấm chạy; một nến chạm cả SL lẫn TP thì tính là chạm SL; chư
 
 import threading
 
-from . import config, mt5_client as mt
+from . import mt5_client as mt
 from .bot import BotSettings
 from .forecast import LOOKBACK, PATHS, chronos_quantiles, predicted_moves
 from .strategy import AI_HORIZON, atr, confirmed, signal, ta_block
@@ -125,7 +125,7 @@ def _run(tf: str, volume: float, n: int) -> dict | None:
 
     trades = trades_of(signals)
     return {
-        "symbol": config.SYMBOL, "tf": tf, "volume": volume, "currency": account["currency"], "spread": spread,
+        "symbol": mt.sym(), "tf": tf, "volume": volume, "currency": account["currency"], "spread": spread,
         "bars": len(idxs), "from": bars[idxs[0]]["time"], "to": bars[-1]["time"],
         "signals": {"kronos": kronos_n, "both": count(unfiltered), "ta": count(signals)},
         **summarize(trades),
@@ -134,9 +134,10 @@ def _run(tf: str, volume: float, n: int) -> dict | None:
     }
 
 
-def _work(tf, volume, n):
+def _work(symbol, tf, volume, n):
     try:
-        _state["result"] = _run(tf, volume, n)
+        with mt.using(symbol):
+            _state["result"] = _run(tf, volume, n)
     except Exception as e:  # mất kết nối MT5, thiếu mô hình...: báo lên giao diện thay vì chết lặng
         _state["error"] = str(e)
     finally:
@@ -149,7 +150,7 @@ def start(tf: str, volume: float, n: int):
             return
         _stop.clear()
         _state.update(running=True, done=0, total=n, result=None, error=None)
-    threading.Thread(target=_work, args=(tf, volume, n), daemon=True).start()
+    threading.Thread(target=_work, args=(mt.sym(), tf, volume, n), daemon=True).start()  # mã của tab bấm chạy
 
 
 def stop():

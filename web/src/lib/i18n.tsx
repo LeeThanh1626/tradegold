@@ -6,9 +6,8 @@ const vi = {
   "top.symbolSearch": "Tìm mã: XAU, BTC, EURUSD…",
   "top.symbolNone": "Không tìm thấy mã nào",
   "top.symbolHint": "Chưa gõ gì: các mã trong Market Watch",
-  "top.symbolChanged": "Đã đổi sang {s}",
+  "top.symbolChanged": "Tab này đã đổi sang {s}",
   "top.symbolFail": "Không đổi được mã",
-  "top.symbolBotOn": "Bot đang chạy trên mã này. Tắt bot ở khung Bot tự động rồi mới đổi mã được.",
   "top.bid": "Giá bán",
   "top.ask": "Giá mua",
   "top.spread": "Chênh lệch {n}",
@@ -115,7 +114,7 @@ const vi = {
   "order.failed": "Đặt lệnh thất bại",
   // bot
   "bot.title": "Bot tự động",
-  "bot.running": "Đang chạy",
+  "bot.runningOn": "Đang chạy trên {s}",
   "bot.stopped": "Đang tắt",
   "bot.toggle": "Bật/tắt bot",
   "bot.lastSignal": "Tín hiệu gần nhất",
@@ -141,7 +140,7 @@ const vi = {
   "bot.error": "Lỗi",
   "bot.startTitle": "Bật bot tự động?",
   "bot.startDesc":
-    "AI sẽ tự mở/đóng lệnh trên tài khoản {account}, khung {tf}, {lot} lot mỗi lệnh.",
+    "AI sẽ tự mở/đóng lệnh {symbol} trên tài khoản {account}, khung {tf}, {lot} lot mỗi lệnh.",
   "bot.howTitle": "AI tự giao dịch",
   "bot.how":
     "Mỗi nến {tf} đóng, hai AI (Kronos và Chronos) cùng đoán 10 nến tới: cả hai đoán lên thì MUA, cả hai đoán xuống thì BÁN; đi ngang hoặc hai AI ngược hướng thì đứng ngoài. Sau đó bộ lọc kỹ thuật kiểm tra lại: EMA9/EMA21, RSI 14 (không mua khi trên 70, không bán khi dưới 30) và xu hướng của Tự phân tích; có thứ nào ngược tín hiệu thì đứng ngoài. Bạn chỉ cần chọn khung và số lot.",
@@ -271,9 +270,8 @@ const en: Record<Key, string> = {
   "top.symbolSearch": "Search: XAU, BTC, EURUSD…",
   "top.symbolNone": "No symbols found",
   "top.symbolHint": "Empty search: your Market Watch symbols",
-  "top.symbolChanged": "Switched to {s}",
+  "top.symbolChanged": "This tab switched to {s}",
   "top.symbolFail": "Could not switch symbol",
-  "top.symbolBotOn": "The bot is trading this symbol. Stop it in the Auto Bot panel to switch.",
   "top.bid": "Bid",
   "top.ask": "Ask",
   "top.spread": "Spread {n}",
@@ -374,7 +372,7 @@ const en: Record<Key, string> = {
   "order.filledDesc": "Price {price} · order #{order}",
   "order.failed": "Order failed",
   "bot.title": "Auto Bot",
-  "bot.running": "Running",
+  "bot.runningOn": "Running on {s}",
   "bot.stopped": "Stopped",
   "bot.toggle": "Toggle bot",
   "bot.lastSignal": "Last signal",
@@ -400,7 +398,7 @@ const en: Record<Key, string> = {
   "bot.error": "Error",
   "bot.startTitle": "Start the auto bot?",
   "bot.startDesc":
-    "The AI will open/close trades on your {account} account on {tf}, {lot} lot per trade.",
+    "The AI will open/close {symbol} trades on your {account} account on {tf}, {lot} lot per trade.",
   "bot.howTitle": "AI trades on its own",
   "bot.how":
     "On each closed {tf} bar two AIs (Kronos and Chronos) forecast the next 10 bars: both up → BUY, both down → SELL; flat or disagreeing → wait. A technical filter then checks EMA9/EMA21, RSI 14 (no buying above 70, no selling below 30) and the Auto-analysis trend; if any of them goes against the signal, the bot waits. You only pick the timeframe and lot size.",

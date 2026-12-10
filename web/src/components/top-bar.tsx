@@ -20,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { LiveStatus } from "@/hooks/use-live"
-import { api, type Account, type Tick } from "@/lib/api"
+import { api, setTabSymbol, type Account, type Tick } from "@/lib/api"
 import { num } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -58,7 +58,7 @@ function LivePrice({ label, value, digits }: { label: string; value?: number; di
 
 type SymbolRow = { name: string; desc: string }
 
-function SymbolPicker({ symbol, enabled, botRunning }: { symbol: string; enabled: boolean; botRunning: boolean }) {
+function SymbolPicker({ symbol, enabled }: { symbol: string; enabled: boolean }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState("")
@@ -84,10 +84,10 @@ function SymbolPicker({ symbol, enabled, botRunning }: { symbol: string; enabled
 
   async function pick(name: string) {
     if (name === symbol) return setOpen(false)
-    if (botRunning) return
     setBusy(true)
     try {
-      await api.setSymbol(name)
+      await api.setSymbol(name) // kiểm tra mã trên sàn, lưu làm mặc định cho tab mới
+      setTabSymbol(name) // chỉ tab này đổi mã; tab khác và bot giữ mã của chúng
       toast(t("top.symbolChanged", { s: name }))
       setOpen(false)
       setQ("")
@@ -112,9 +112,6 @@ function SymbolPicker({ symbol, enabled, botRunning }: { symbol: string; enabled
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-0">
-        {botRunning && (
-          <div className="border-b bg-destructive/10 px-3 py-2 text-xs text-destructive">{t("top.symbolBotOn")}</div>
-        )}
         <div className="border-b p-2">
           <Input
             autoFocus
@@ -135,7 +132,7 @@ function SymbolPicker({ symbol, enabled, botRunning }: { symbol: string; enabled
             list.map((s) => (
               <button
                 key={s.name}
-                disabled={busy || (botRunning && s.name !== symbol)}
+                disabled={busy}
                 onClick={() => pick(s.name)}
                 className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"
               >
@@ -159,13 +156,11 @@ export function TopBar({
   account,
   status,
   connected,
-  botRunning,
 }: {
   tick?: Tick
   account?: Account
   status: LiveStatus
   connected: boolean
-  botRunning: boolean
 }) {
   const { t } = useI18n()
   const digits = tick?.digits ?? 2
@@ -183,7 +178,7 @@ export function TopBar({
         <Separator orientation="vertical" className="h-8!" />
 
         <div className="flex items-center gap-5">
-          <SymbolPicker symbol={tick?.symbol ?? "XAUUSD"} enabled={connected} botRunning={botRunning} />
+          <SymbolPicker symbol={tick?.symbol ?? "XAUUSD"} enabled={connected} />
           <LivePrice label={t("top.bid")} value={tick?.bid} digits={digits} />
           <LivePrice label={t("top.ask")} value={tick?.ask} digits={digits} />
           <Badge variant="outline" className="hidden font-mono tabular-nums sm:inline-flex">

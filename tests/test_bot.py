@@ -109,7 +109,7 @@ class BotTest(unittest.TestCase):
             raise mt.MT5Error("mất kết nối")
 
         self.bot._step = fail
-        self.bot._loop(Twice())
+        self.bot._loop(Twice(), "XAUUSD")
         self.assertEqual([entry["msg"] for entry in self.bot.logs], ["Lỗi: mất kết nối"])
 
     def test_daily_loss_counts_all_symbols_from_server_midnight(self):

@@ -80,6 +80,7 @@ export interface BotPlan {
 
 export interface BotStatus {
   running: boolean
+  symbol: string | null // mã bot đang giao dịch (mã của tab bấm bật bot), null khi tắt
   last_signal: Side | null
   last_bar_time: number | null
   warning: string | null
@@ -218,10 +219,39 @@ export const TF_SECONDS: Record<string, number> = {
 }
 export const TIMEFRAMES = Object.keys(TF_SECONDS)
 
+// Mỗi tab trình duyệt xem/giao dịch một mã riêng: lưu trong sessionStorage (riêng từng tab, F5 vẫn giữ)
+// và gửi kèm ?symbol= trong mọi yêu cầu. null = tab mới, dùng mã mặc định của server.
+const SYMBOL_KEY = "gd:symbol"
+export const SYMBOL_EVENT = "gd:symbol"
+let currentSymbol: string | null = (() => {
+  try {
+    return sessionStorage.getItem(SYMBOL_KEY)
+  } catch {
+    return null
+  }
+})()
+
+export const tabSymbol = () => currentSymbol
+
+/** notify=false: chỉ ghi nhớ mã đang xem (không cần kết nối lại). */
+export function setTabSymbol(symbol: string, notify = true) {
+  currentSymbol = symbol
+  try {
+    sessionStorage.setItem(SYMBOL_KEY, symbol)
+  } catch {
+    // trình duyệt chặn lưu trữ: vẫn đổi được trong phiên này
+  }
+  if (notify) window.dispatchEvent(new Event(SYMBOL_EVENT))
+}
+
+export function withSymbol(path: string) {
+  return currentSymbol ? `${path}${path.includes("?") ? "&" : "?"}symbol=${encodeURIComponent(currentSymbol)}` : path
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init })
+    res = await fetch(withSymbol(path), { headers: { "Content-Type": "application/json" }, ...init })
   } catch {
     throw new Error("Không kết nối được server Python (đã chạy run.bat chưa?)")
   }

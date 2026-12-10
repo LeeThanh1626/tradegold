@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import type { Overview, Tick } from "@/lib/api"
+import { SYMBOL_EVENT, setTabSymbol, tabSymbol, withSymbol, type Overview, type Tick } from "@/lib/api"
 
 export type LiveStatus = "connecting" | "live" | "offline"
 
@@ -41,10 +41,12 @@ export function useLiveOverview() {
 
     const connect = () => {
       const proto = location.protocol === "https:" ? "wss" : "ws"
-      ws = new WebSocket(`${proto}://${location.host}/ws`)
+      ws = new WebSocket(`${proto}://${location.host}${withSymbol("/ws")}`)
       ws.onopen = () => setStatus("live")
       ws.onmessage = (e) => {
         const ov = JSON.parse(e.data) as Overview
+        // Tab mới chưa chọn mã: giữ mã mặc định lúc mở, để tab khác đổi mã mặc định thì tab này không nhảy theo
+        if (!tabSymbol() && ov.tick) setTabSymbol(ov.tick.symbol, false)
         setData((prev) => share(prev, ov))
         tickListeners.forEach((fn) => fn(ov.tick))
       }
@@ -55,8 +57,16 @@ export function useLiveOverview() {
       }
     }
     connect()
+    // Tab đổi mã: kết nối lại ngay với mã mới
+    const reconnect = () => {
+      ws.onclose = null
+      ws.close()
+      connect()
+    }
+    window.addEventListener(SYMBOL_EVENT, reconnect)
 
     return () => {
+      window.removeEventListener(SYMBOL_EVENT, reconnect)
       disposed = true
       clearTimeout(retry)
       ws.close()

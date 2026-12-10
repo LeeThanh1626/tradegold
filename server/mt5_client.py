@@ -2,6 +2,8 @@
 
 import threading
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
 import MetaTrader5 as mt5
@@ -9,6 +11,24 @@ import MetaTrader5 as mt5
 from . import config
 
 _lock = threading.RLock()
+
+# Mã của lời gọi hiện tại: mỗi tab trình duyệt gửi mã riêng (?symbol=), bot/backtest dùng mã lúc được bật.
+# Không đặt thì dùng mã mặc định config.SYMBOL (lưu trong .env).
+_symbol: ContextVar[str | None] = ContextVar("symbol", default=None)
+
+
+def sym() -> str:
+    return _symbol.get() or config.SYMBOL
+
+
+@contextmanager
+def using(symbol: str | None):
+    """Chạy khối lệnh với mã `symbol` (None: giữ mã hiện tại)."""
+    token = _symbol.set(symbol or sym())
+    try:
+        yield
+    finally:
+        _symbol.reset(token)
 
 TIMEFRAMES = {
     "M1": mt5.TIMEFRAME_M1,
@@ -166,17 +186,16 @@ def find_symbols(q: str, limit: int = 50):
         found.sort(key=lambda s: (not s.name.upper().startswith(q), len(s.name), s.name))
     else:
         found = [s for s in rows if s.visible]
-        found.sort(key=lambda s: (s.name != config.SYMBOL, not ("XAU" in s.name or "GOLD" in s.name.upper()), s.name))
-    return {"current": config.SYMBOL, "symbols": [{"name": s.name, "desc": s.description} for s in found[:limit]]}
+        found.sort(key=lambda s: (s.name != sym(), not ("XAU" in s.name or "GOLD" in s.name.upper()), s.name))
+    return {"current": sym(), "symbols": [{"name": s.name, "desc": s.description} for s in found[:limit]]}
 
 
 def set_symbol(name: str):
-    """Đổi mã đang giao dịch và lưu vào .env cho lần mở sau."""
+    """Kiểm tra mã có trên sàn, thêm vào Market Watch và lưu làm mã mặc định cho tab mới / lần mở sau.
+    Tab đang mở giữ mã riêng của nó; lệnh đang mở của mã khác vẫn để nguyên."""
     global _symbols
     with _lock:
         _ensure()
-        if mt5.positions_get(symbol=config.SYMBOL):
-            raise MT5Error(f"Còn lệnh {config.SYMBOL} đang mở. Đóng lệnh trước khi đổi mã.")
         if mt5.symbol_info(name) is None or not mt5.symbol_select(name, True):
             raise MT5Error(f"Sàn không có mã '{name}'")
         _symbols = (0.0, ())  # mã vừa chọn mới được thêm vào Market Watch
@@ -187,9 +206,9 @@ def set_symbol(name: str):
 def symbol_info():
     with _lock:
         _ensure()
-        info = mt5.symbol_info(config.SYMBOL)
+        info = mt5.symbol_info(sym())
         if info is None:
-            raise MT5Error(f"Không lấy được thông tin {config.SYMBOL}")
+            raise MT5Error(f"Không lấy được thông tin {sym()}")
         return info
 
 
@@ -211,16 +230,16 @@ def margin_for(volume: float):
     """Ký quỹ sàn giữ khi mở lệnh `volume` lot ở giá hiện tại."""
     with _lock:
         _ensure()
-        t = _tick(config.SYMBOL)
-        return mt5.order_calc_margin(mt5.ORDER_TYPE_BUY, config.SYMBOL, float(volume), t.ask) or 0.0
+        t = _tick(sym())
+        return mt5.order_calc_margin(mt5.ORDER_TYPE_BUY, sym(), float(volume), t.ask) or 0.0
 
 
 def money_for_move(volume: float, distance: float):
     """Tiền lời/lỗ khi giá đi `distance` với `volume` lot. Dùng hàm tính của MT5 vì tick_value một số sàn báo sai."""
     with _lock:
         _ensure()
-        t = _tick(config.SYMBOL)
-        return abs(mt5.order_calc_profit(mt5.ORDER_TYPE_BUY, config.SYMBOL, float(volume), t.ask, t.ask + distance) or 0.0)
+        t = _tick(sym())
+        return abs(mt5.order_calc_profit(mt5.ORDER_TYPE_BUY, sym(), float(volume), t.ask, t.ask + distance) or 0.0)
 
 
 def account():
@@ -246,12 +265,12 @@ def account():
 def tick():
     with _lock:
         _ensure()
-        t = mt5.symbol_info_tick(config.SYMBOL)
-        info = mt5.symbol_info(config.SYMBOL)
+        t = mt5.symbol_info_tick(sym())
+        info = mt5.symbol_info(sym())
         if t is None or info is None:
             raise MT5Error("Không lấy được giá")
         return {
-            "symbol": config.SYMBOL,
+            "symbol": sym(),
             "bid": t.bid,
             "ask": t.ask,
             "time": t.time,
@@ -268,7 +287,7 @@ def candles(timeframe: str, count: int):
         raise MT5Error(f"Khung thời gian không hợp lệ: {timeframe}")
     with _lock:
         _ensure()
-        rates = mt5.copy_rates_from_pos(config.SYMBOL, TIMEFRAMES[timeframe], 0, count)
+        rates = mt5.copy_rates_from_pos(sym(), TIMEFRAMES[timeframe], 0, count)
         if rates is None:
             raise MT5Error(f"Không lấy được nến: {mt5.last_error()}")
         return [
@@ -281,7 +300,7 @@ def candles(timeframe: str, count: int):
 def positions():
     with _lock:
         _ensure()
-        rows = mt5.positions_get(symbol=config.SYMBOL) or ()
+        rows = mt5.positions_get(symbol=sym()) or ()
         return [
             {
                 "ticket": p.ticket,
@@ -320,7 +339,7 @@ def history(days: int, all_symbols: bool = False):
                 "comment": d.comment,
             }
             for d in reversed(deals)
-            if (all_symbols or d.symbol == config.SYMBOL) and d.entry == mt5.DEAL_ENTRY_OUT
+            if (all_symbols or d.symbol == sym()) and d.entry == mt5.DEAL_ENTRY_OUT
         ]
 
 
@@ -349,11 +368,11 @@ def market_order(side: str, volume: float, sl: float = 0.0, tp: float = 0.0,
     with _lock:
         _ensure()
         info = symbol_info()
-        t = _tick(config.SYMBOL)
+        t = _tick(sym())
         is_buy = side == "buy"
         return _send({
             "action": mt5.TRADE_ACTION_DEAL,
-            "symbol": config.SYMBOL,
+            "symbol": sym(),
             "volume": float(volume),
             "type": mt5.ORDER_TYPE_BUY if is_buy else mt5.ORDER_TYPE_SELL,
             "price": t.ask if is_buy else t.bid,

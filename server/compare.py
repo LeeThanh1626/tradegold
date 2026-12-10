@@ -3,7 +3,7 @@ Tại mỗi điểm thử, mô hình chỉ thấy CTX nến trước đó rồi 
 
 import threading
 
-from . import config, mt5_client as mt
+from . import mt5_client as mt
 from .forecast import chronos_quantiles, predicted_moves
 
 HORIZON = 10  # cùng tầm nhìn với tín hiệu AI của bot
@@ -30,7 +30,7 @@ def score(tf: str) -> dict:
     bars = mt.candles(tf, CTX + POINTS + HORIZON)[:-1]  # bỏ nến đang chạy; điểm thử đầu là nến cuối của CTX nến đầu
     if len(bars) < CTX + HORIZON + 20:
         raise mt.MT5Error("Chưa đủ nến cũ để so sánh")
-    key = (config.SYMBOL, tf, bars[-1]["time"])
+    key = (mt.sym(), tf, bars[-1]["time"])
     with _lock:  # bấm nhiều lần thì chờ lượt trước, dùng lại kết quả
         if key in _cache:
             return _cache[key]
@@ -45,7 +45,7 @@ def score(tf: str) -> dict:
 
         base = _stats(naive, actual, None, direction=False)["mae"]
         result = {
-            "symbol": config.SYMBOL,
+            "symbol": mt.sym(),
             "tf": tf,
             "horizon": HORIZON,
             "points": len(idxs),

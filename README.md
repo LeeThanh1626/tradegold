@@ -23,7 +23,8 @@ Chạy bằng `run.bat` (mã nguồn) thì popup chỉ có nút mở trang GitHu
    tải tại https://www.metatrader5.com/en/download, cài mặc định.
 2. Đăng nhập tài khoản: **cách 1** đăng nhập ngay trong MT5 (**File → Login to Trade Account**, tick *Save password*) — app tự dùng tài khoản đó; **cách 2** mở app rồi nhập số tài khoản / mật khẩu / máy chủ ở màn hình đăng nhập trên web.
 3. Bật giao dịch tự động: **Tools → Options → Expert Advisors → Allow algorithmic trading**, và nút **Algo Trading** trên thanh công cụ phải xanh.
-4. Mã giao dịch: mặc định là vàng. Sàn không có `XAUUSD` thì app tự dò tên khác (`XAUUSDm`, `XAUUSD.r`, `GOLD`…). Muốn đổi mã (bất kỳ mã nào sàn có): bấm vào tên mã trên thanh trên, gõ để tìm, chọn. Mã được lưu vào `SYMBOL` trong `.env`. Phải tắt bot và đóng hết lệnh của mã cũ trước khi đổi.
+4. Mã giao dịch: mặc định là vàng. Sàn không có `XAUUSD` thì app tự dò tên khác (`XAUUSDm`, `XAUUSD.r`, `GOLD`…). Muốn đổi mã (bất kỳ mã nào sàn có): bấm vào tên mã trên thanh trên, gõ để tìm, chọn.
+   **Mỗi tab trình duyệt một mã riêng**: mở thêm tab (Ctrl+T rồi vào `http://127.0.0.1:8000`, hoặc nhân bản tab) và chọn mã khác để xem biểu đồ, đặt lệnh, xem vị thế/lịch sử của mã đó song song. Đổi mã ở một tab không ảnh hưởng tab khác và bot; lệnh đang mở của mã cũ vẫn giữ nguyên. F5 vẫn giữ mã của tab. Mã chọn gần nhất được lưu vào `SYMBOL` trong `.env` làm mã mặc định cho tab mới và lần mở app sau.
 5. (Tuỳ chọn) Điền sẵn `MT5_LOGIN` / `MT5_PASSWORD` / `MT5_SERVER` trong `.env` (mật khẩu điền tay là chữ thường). Đăng nhập trên web có tick "Ghi nhớ" thì app lưu mật khẩu **đã mã hoá** (Windows DPAPI, chỉ người dùng Windows này trên máy này giải được) vào `MT5_PASSWORD_ENC` và xoá `MT5_PASSWORD`; bấm Đăng xuất sẽ xoá mật khẩu khỏi file.
 
 ## Chạy
@@ -47,12 +48,12 @@ Dữ liệu realtime qua WebSocket (~4 lần/giây), nến cuối trên biểu �
 | Backtest | Tab **Backtest** ở bảng dưới: chạy lại đúng luật của bot (Kronos 400 nến × 8 kịch bản, Chronos xác nhận, bộ lọc kỹ thuật, SL/TP theo ATR, đảo chiều) trên 100/300/600 nến cũ của mã + khung đang chọn, với số lot của bot. Chạy nền ở server (khoảng 2 giây mỗi nến), có thanh tiến độ và nút Dừng; F5 hay sang tab khác vẫn chạy tiếp. Kết quả: tổng lãi/lỗ, số lệnh, tỷ lệ thắng, trung bình mỗi lệnh, tổng lãi / tổng lỗ, sụt giảm lớn nhất và danh sách lệnh; hiện hai khối cạnh nhau: có bộ lọc kỹ thuật (luật bot đang dùng) và không có bộ lọc (chỉ cần hai AI cùng hướng) để so sánh. Giả định: vào ở giá mở nến kế tiếp, spread cố định bằng spread lúc bấm chạy, một nến chạm cả SL lẫn TP tính là SL; chưa tính phí hoa hồng, phí qua đêm và giới hạn lỗ ngày. Kết quả quá khứ không nói trước được tương lai |
 | Terminal AI | Nút mặt robot ở góc phải dưới: bấm vào mở khung chat hiện "terminal" nhật ký AI theo thời gian thực (dự đoán, mở/đóng lệnh, cảnh báo); có chấm xanh khi có dòng mới; khung đang mở thì F5 vẫn mở. Hai mép màn hình (từ 1280px trở lên) có dải mã số 0/1 chạy kiểu "hacker" |
 | Đặt lệnh | Khối lượng (+/−, chọn nhanh), SL/TP tuỳ chọn có kiểm tra hợp lệ, hộp xác nhận trước khi gửi |
-| Bot | 1 bot AI duy nhất: bật/tắt (có xác nhận), chọn khung + số lot, tự tính tiền lỗ/lời ở SL/TP và ký quỹ, cảnh báo khi MT5 chặn lệnh |
+| Bot | 1 bot AI duy nhất, giao dịch mã của tab bấm bật bot (tab khác thấy "Đang chạy trên <mã>"): bật/tắt (có xác nhận), chọn khung + số lot, tự tính tiền lỗ/lời ở SL/TP và ký quỹ, cảnh báo khi MT5 chặn lệnh |
 | Bảng dưới | Vị thế (đóng từng lệnh / đóng tất cả), Lịch sử (tổng lãi/lỗ, tỷ lệ thắng), Nhật ký bot |
 
 ## Bot làm gì
 
-Một bot AI duy nhất (chỉ để minh hoạ, không phải khuyến nghị đầu tư). Bạn chỉ chọn **khung** (M1 → D1) và nhập **số lot mỗi lệnh** (0.01 lot vàng = 1 ounce) rồi bấm **Áp dụng**. Bot tự tính và hiện ngay: chạm SL mất bao nhiêu tiền, chạm TP lời bao nhiêu, ký quỹ cần (tính bằng hàm của MT5, cảnh báo nếu không đủ ký quỹ). Cài đặt mất khi tắt app.
+Một bot AI duy nhất (chỉ để minh hoạ, không phải khuyến nghị đầu tư), giao dịch **mã của tab bấm bật bot** và giữ mã đó tới khi tắt, kể cả khi tab đổi sang mã khác. Bạn chỉ chọn **khung** (M1 → D1) và nhập **số lot mỗi lệnh** (0.01 lot vàng = 1 ounce) rồi bấm **Áp dụng**. Bot tự tính và hiện ngay: chạm SL mất bao nhiêu tiền, chạm TP lời bao nhiêu, ký quỹ cần (tính bằng hàm của MT5, cảnh báo nếu không đủ ký quỹ). Cài đặt mất khi tắt app.
 
 - Kiểm tra mỗi 5 giây, chỉ hành động khi có nến mới đóng ở khung đã chọn. Hai AI cùng đoán giá đóng sau 10 nến:
   - **Kronos** ra tín hiệu: giá dự đoán cao hơn giá đóng hiện tại ≥ 0.5 × ATR → BUY, thấp hơn ≥ 0.5 × ATR → SELL, còn lại đứng ngoài.

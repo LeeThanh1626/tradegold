@@ -10,7 +10,7 @@ import time
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, mt5_client as mt
 from .config import RESOURCE_DIR
 
 LOOKBACK = 400   # số nến đã đóng đưa vào mô hình
@@ -81,7 +81,7 @@ def forecast(bars: list[dict], tf: str, pred_len: int, live: bool = False) -> di
     live_time = int(bars[-1]["time"])
     hist = bars[-LOOKBACK:] if live else bars[:-1][-LOOKBACK:]
     tf_seconds = TF_SECONDS[tf]
-    key = f"{config.SYMBOL}:{tf}:{pred_len}:{live}"  # đổi mã thì không dùng lại kết quả của mã cũ
+    key = f"{mt.sym()}:{tf}:{pred_len}:{live}"  # đổi mã thì không dùng lại kết quả của mã cũ
     stamp = _live_stamp(live_time, tf) if live else live_time
     with _lock:
         hit = _cache.get(key)
@@ -142,7 +142,7 @@ def chronos_quantiles(series: list[list[float]], horizon: int) -> np.ndarray:
 def chronos_forecast(bars: list[dict], tf: str, pred_len: int) -> dict:
     """Đường giá đóng dự đoán bằng Chronos cho biểu đồ: tính cả nến đang chạy, đoán lại theo _live_stamp."""
     live_time = int(bars[-1]["time"])
-    key = f"chronos:{config.SYMBOL}:{tf}:{pred_len}"
+    key = f"chronos:{mt.sym()}:{tf}:{pred_len}"
     stamp = _live_stamp(live_time, tf)
     hit = _cache.get(key)
     if hit and hit[0] == stamp:

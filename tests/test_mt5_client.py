@@ -52,5 +52,13 @@ class Mt5ClientTest(unittest.TestCase):
             mt.set_symbol("XAUUSD")
 
 
+    def test_symbol_of_the_caller_is_used(self):
+        with mt.using("EURUSD"):
+            self.assertEqual(mt.tick()["symbol"], "EURUSD")
+            mt.market_order("buy", 0.01)
+        self.assertEqual(mt.tick()["symbol"], "XAUUSD")
+        self.assertEqual(mt.positions(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

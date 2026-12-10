@@ -29,6 +29,7 @@ class BotSettings:
 class Bot:
     def __init__(self):
         self.settings = BotSettings()
+        self.symbol = None  # mã bot đang giao dịch: mã của tab bấm bật bot
         self.running = False
         self.last_signal = None
         self.last_bar_time = None
@@ -45,6 +46,7 @@ class Bot:
     def status(self):
         return {
             "running": self.running,
+            "symbol": self.symbol if self.running else None,
             "last_signal": self.last_signal,
             "last_bar_time": self.last_bar_time,
             "warning": self.warning if self.running else None,
@@ -56,7 +58,8 @@ class Bot:
             raise ValueError("Khung thời gian không hợp lệ")
         if not 0 < max_daily_loss_pct <= 100:
             raise ValueError("Lỗ tối đa mỗi ngày phải lớn hơn 0 và không quá 100%")
-        info = mt.symbol_info()
+        with self._symbol():
+            info = mt.symbol_info()
         steps = round(volume / info.volume_step)
         if not info.volume_min <= volume <= info.volume_max or abs(steps * info.volume_step - volume) > 1e-9:
             raise ValueError(f"Số lot phải từ {info.volume_min} tới {info.volume_max}, bước {info.volume_step}")
@@ -68,6 +71,14 @@ class Bot:
 
     def plan(self, timeframe: str, volume: float):
         """Tự tính từ khung + số lot: khoảng SL/TP theo ATR, tiền lỗ/lời nếu chạm, ký quỹ."""
+        with self._symbol():
+            return self._plan(timeframe, volume)
+
+    def _symbol(self):
+        """Đang chạy: tính theo mã của bot (tab đang xem mã khác vẫn thấy đúng số của bot). Đang tắt: mã của tab."""
+        return mt.using(self.symbol if self.running else None)
+
+    def _plan(self, timeframe, volume):
         s = self.settings
         closed = mt.candles(timeframe, s.atr_period + 2)[:-1]
         a = atr(closed, s.atr_period)
@@ -91,12 +102,13 @@ class Bot:
         # Mỗi lần bật một cờ dừng riêng: luồng cũ còn đang dở bước vẫn thấy cờ của nó đã bật và tự thoát,
         # không chạy song song với luồng mới (2 luồng sẽ vào lệnh trùng)
         self._stop = threading.Event()
+        self.symbol = mt.sym()
         self.running = True
         self.last_bar_time = None
         self.warning = None
-        self._thread = threading.Thread(target=self._loop, args=(self._stop,), daemon=True)
+        self._thread = threading.Thread(target=self._loop, args=(self._stop, self.symbol), daemon=True)
         self._thread.start()
-        self.log("Bot AI đã BẬT")
+        self.log(f"Bot AI đã BẬT trên {self.symbol}")
 
     def stop(self):
         if not self.running:
@@ -105,7 +117,11 @@ class Bot:
         self._stop.set()
         self.log("Bot AI đã TẮT")
 
-    def _loop(self, stop):
+    def _loop(self, stop, symbol):
+        with mt.using(symbol):
+            self._run(stop)
+
+    def _run(self, stop):
         while not stop.is_set():
             try:
                 self._step(stop)

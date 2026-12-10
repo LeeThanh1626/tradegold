@@ -3,7 +3,7 @@ import json
 import os
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
@@ -39,6 +39,22 @@ class LocalOnly:
         await self.app(scope, receive, send)
 
 
+class TabSymbol:
+    """Mỗi tab trình duyệt xem/giao dịch một mã riêng, gửi kèm ?symbol= trong mọi yêu cầu và WebSocket.
+    Không gửi thì dùng mã mặc định (config.SYMBOL)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        symbol = None
+        if scope["type"] in ("http", "websocket"):
+            symbol = (parse_qs(scope.get("query_string", b"").decode("latin-1")).get("symbol") or [""])[0].strip()[:64]
+        with mt.using(symbol or None):
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(TabSymbol)
 app.add_middleware(LocalOnly)
 
 
@@ -70,16 +86,16 @@ def overview():
 
 
 _live_lock = threading.Lock()
-_live = (0.0, "")
+_live: dict[str, tuple[float, str]] = {}  # mã -> (lúc hỏi, overview JSON)
 
 
 def _live_json():
-    """Overview dạng JSON cho WebSocket. Mở nhiều tab thì các tab dùng chung một lần hỏi MT5 mỗi 0.2 giây."""
-    global _live
+    """Overview dạng JSON cho WebSocket. Nhiều tab cùng mã thì dùng chung một lần hỏi MT5 mỗi 0.2 giây."""
     with _live_lock:
-        if time.monotonic() - _live[0] >= 0.2:
-            _live = (time.monotonic(), json.dumps(overview()))
-        return _live[1]
+        at, data = _live.get(mt.sym(), (0.0, ""))
+        if time.monotonic() - at >= 0.2:
+            at, data = _live[mt.sym()] = (time.monotonic(), json.dumps(overview()))
+        return data
 
 
 @app.websocket("/ws")
@@ -111,7 +127,7 @@ def analysis(tf: str = "M15", swing: int = 10):
     """Tự phân tích SMC trên 500 nến đã đóng gần nhất. Biểu đồ hỏi mỗi 30 giây; chưa có nến mới đóng thì trả kết quả cũ."""
     bars = mt.candles(tf, 501)[:-1]
     swing = min(max(swing, 3), 50)
-    key, stamp = (config.SYMBOL, tf, swing), bars[-1]["time"] if bars else 0
+    key, stamp = (mt.sym(), tf, swing), bars[-1]["time"] if bars else 0
     hit = _analysis.get(key)
     if not hit or hit[0] != stamp:
         hit = _analysis[key] = (stamp, analyze(bars, swing))
@@ -186,8 +202,7 @@ class SymbolIn(BaseModel):
 
 @app.put("/api/symbol")
 def set_symbol(body: SymbolIn):
-    if bot.running:
-        raise HTTPException(400, "Tắt bot trước khi đổi mã.")
+    """Tab chọn mã mới: kiểm tra mã trên sàn và lưu làm mặc định cho tab mới. Bot và các tab khác giữ mã của chúng."""
     try:
         mt.set_symbol(body.symbol.strip())
     except mt.MT5Error as e:

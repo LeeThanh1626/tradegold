@@ -83,7 +83,6 @@ export default function App() {
             account={ov?.account}
             status={status}
             connected={connected}
-            botRunning={!!ov?.bot.running}
           />
 
           <main className="mx-auto grid max-w-[1600px] gap-4 p-4 xl:max-w-[1696px] xl:px-16">
@@ -132,7 +131,7 @@ export default function App() {
                   <aside className="grid content-start gap-4">
                     <OrderTicket tick={ov?.tick} enabled={connected} />
                     {ov ? (
-                      <BotPanel bot={ov.bot} isDemo={ov.account?.is_demo} connected={connected} />
+                      <BotPanel bot={ov.bot} symbol={ov.tick?.symbol} isDemo={ov.account?.is_demo} connected={connected} />
                     ) : (
                       <Skeleton className="h-[372px] rounded-xl" />
                     )}

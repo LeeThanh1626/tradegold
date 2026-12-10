@@ -40,10 +40,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 export const BotPanel = memo(function BotPanel({
   bot,
+  symbol,
   isDemo,
   connected,
 }: {
   bot: BotStatus
+  symbol?: string // mã của tab này: bật bot thì bot giao dịch mã này
   isDemo?: boolean
   connected: boolean
 }) {
@@ -127,7 +129,7 @@ export const BotPanel = memo(function BotPanel({
               )}
             />
           </span>
-          {bot.running ? t("bot.running") : t("bot.stopped")}
+          {bot.running ? t("bot.runningOn", { s: bot.symbol ?? "" }) : t("bot.stopped")}
         </CardDescription>
         <CardAction>
           <Switch
@@ -280,6 +282,7 @@ export const BotPanel = memo(function BotPanel({
             <AlertDialogDescription className={cn(!isDemo && "text-destructive")}>
               {t("bot.startDesc", {
                 account: isDemo ? t("bot.accDemo") : t("bot.accLive"),
+                symbol: symbol ?? "",
                 tf: s.timeframe,
                 lot: s.volume,
               })}

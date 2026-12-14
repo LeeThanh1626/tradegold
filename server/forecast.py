@@ -1,6 +1,7 @@
 """Dự đoán tương lai bằng AI chạy trên CPU:
 - Kronos-mini (github.com/shiyu-coder/Kronos, MIT): đoán cả nến OHLC.
 - Chronos-Bolt Small (github.com/amazon-science/chronos-forecasting, Apache-2.0): đoán giá đóng + vùng 10–90%.
+- Kronos-small và Chronos-2: chỉ dùng trong bảng So sánh AI, lần đầu tải từ Hugging Face.
 Chỉ là phỏng đoán của mô hình để tham khảo, không phải khuyến nghị đầu tư."""
 
 import os
@@ -19,10 +20,16 @@ PATHS = 8        # số kịch bản lấy mẫu, dùng để tính nến trung 
 TF_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
 
 _lock = threading.Lock()
-_predictor = None
+_predictors: dict[str, object] = {}
 _cache: dict[str, tuple[int, dict]] = {}
 _chronos_lock = threading.Lock()  # khoá riêng: Chronos không phải chờ Kronos (chậm hơn nhiều)
-_chronos = None
+_chronos: dict[str, object] = {}
+# tên -> (mô hình, tokenizer, số nến tối đa mô hình xem được)
+KRONOS = {
+    "mini": ("NeoQuasar/Kronos-mini", "NeoQuasar/Kronos-Tokenizer-2k", 2048),
+    "small": ("NeoQuasar/Kronos-small", "NeoQuasar/Kronos-Tokenizer-base", 512),
+}
+CHRONOS_BOLT, CHRONOS_2 = "amazon/chronos-bolt-small", "amazon/chronos-2"
 
 
 def _src(repo):
@@ -40,25 +47,26 @@ def _live_stamp(live_time: int, tf: str):
     return live_time, int(time.time()) // min(max(TF_SECONDS[tf] // 10, LIVE_REFRESH), 300)
 
 
-def _load():
-    global _predictor
-    if _predictor is None:
+def _load(name="mini"):
+    if name not in _predictors:
         try:
             from .kronos import Kronos, KronosPredictor, KronosTokenizer
         except ImportError as e:
             raise RuntimeError(f"Chưa cài PyTorch/Kronos ({e.name}). Chạy: pip install -r requirements.txt") from e
-        tokenizer = KronosTokenizer.from_pretrained(_src("NeoQuasar/Kronos-Tokenizer-2k"))
-        model = Kronos.from_pretrained(_src("NeoQuasar/Kronos-mini"))
-        _predictor = KronosPredictor(model, tokenizer, max_context=2048)
-    return _predictor
+        repo, tok_repo, max_context = KRONOS[name]
+        tokenizer = KronosTokenizer.from_pretrained(_src(tok_repo))
+        model = Kronos.from_pretrained(_src(repo))
+        _predictors[name] = KronosPredictor(model, tokenizer, max_context=max_context)
+    return _predictors[name]
 
 
-def predicted_moves(bars: list[dict], tf: str, idxs: list[int], ctx: int, horizon: int, samples: int = 1) -> dict[int, float]:
+def predicted_moves(bars: list[dict], tf: str, idxs: list[int], ctx: int, horizon: int, samples: int = 1,
+                    model: str = "mini") -> dict[int, float]:
     """Cho từng nến đã đóng bars[i]: giá đóng Kronos dự đoán sau `horizon` nến trừ giá đóng bars[i].
     Dùng ctx nến trước đó và `samples` kịch bản/nến (lấy trung bình). Bảng So sánh AI dùng 256 nến, 1 kịch bản cho nhanh;
     bot và backtest dùng 400 nến, 8 kịch bản."""
     with _lock:
-        predictor = _load()
+        predictor = _load(model)
     step, out = TF_SECONDS[tf], {}
     for k in range(0, len(idxs), 50):  # chia nhóm cho đỡ tốn RAM
         part = idxs[k:k + 50]
@@ -116,26 +124,26 @@ def forecast(bars: list[dict], tf: str, pred_len: int, live: bool = False) -> di
         return result
 
 
-def _load_chronos():
-    global _chronos
-    if _chronos is None:
+def _load_chronos(repo):
+    if repo not in _chronos:
         try:
             import torch
             from chronos import BaseChronosPipeline
         except ImportError as e:
             raise RuntimeError(f"Chưa cài Chronos ({e.name}). Chạy: pip install -r requirements.txt") from e
-        _chronos = BaseChronosPipeline.from_pretrained(
-            _src("amazon/chronos-bolt-small"), device_map="cpu", dtype=torch.float32)
-    return _chronos
+        _chronos[repo] = BaseChronosPipeline.from_pretrained(_src(repo), device_map="cpu", dtype=torch.float32)
+    return _chronos[repo]
 
 
-def chronos_quantiles(series: list[list[float]], horizon: int) -> np.ndarray:
+def chronos_quantiles(series: list[list[float]], horizon: int, repo: str = CHRONOS_BOLT) -> np.ndarray:
     """Mảng (số chuỗi, horizon, 3): giá đóng dự đoán ở mức 10%, 50%, 90%."""
     import torch
     with _chronos_lock:
-        pipe = _load_chronos()
+        pipe = _load_chronos(repo)
         q, _ = pipe.predict_quantiles([torch.tensor(s, dtype=torch.float32) for s in series],
                                       prediction_length=horizon, quantile_levels=[0.1, 0.5, 0.9])
+    if isinstance(q, list):  # Chronos-2 trả mỗi chuỗi một mảng (1, horizon, 3)
+        q = torch.cat(q)
     return q.numpy()
 
 

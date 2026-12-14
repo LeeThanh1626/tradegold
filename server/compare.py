@@ -4,7 +4,7 @@ Tại mỗi điểm thử, mô hình chỉ thấy CTX nến trước đó rồi 
 import threading
 
 from . import mt5_client as mt
-from .forecast import chronos_quantiles, predicted_moves
+from .forecast import CHRONOS_2, chronos_quantiles, predicted_moves
 
 HORIZON = 10  # cùng tầm nhìn với tín hiệu AI của bot
 POINTS = 100  # số điểm thử (100 nến đã đóng gần nhất có đủ 10 nến sau đó)
@@ -38,9 +38,13 @@ def score(tf: str) -> dict:
         idxs = list(range(CTX - 1, len(bars) - HORIZON))
         actual = {i: closes[i + HORIZON] - closes[i] for i in idxs}
 
-        q = chronos_quantiles([closes[i - CTX + 1:i + 1] for i in idxs], HORIZON)
+        series = [closes[i - CTX + 1:i + 1] for i in idxs]
+        q = chronos_quantiles(series, HORIZON)
         chronos = {i: float(q[k, -1, 1]) - closes[i] for k, i in enumerate(idxs)}
+        q = chronos_quantiles(series, HORIZON, CHRONOS_2)
+        chronos2 = {i: float(q[k, -1, 1]) - closes[i] for k, i in enumerate(idxs)}
         kronos = predicted_moves(bars, tf, idxs, CTX, HORIZON)
+        kronos_small = predicted_moves(bars, tf, idxs, CTX, HORIZON, model="small")
         naive = {i: 0.0 for i in idxs}
 
         base = _stats(naive, actual, None, direction=False)["mae"]
@@ -53,7 +57,9 @@ def score(tf: str) -> dict:
             "to": bars[idxs[-1]]["time"],
             "models": {
                 "kronos": _stats(kronos, actual, base),
+                "kronos_small": _stats(kronos_small, actual, base),
                 "chronos": _stats(chronos, actual, base),
+                "chronos2": _stats(chronos2, actual, base),
                 "naive": _stats(naive, actual, None, direction=False),
             },
         }

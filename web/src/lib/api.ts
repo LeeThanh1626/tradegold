@@ -148,8 +148,20 @@ export interface ForecastPoint {
 export type AiModel = "kronos" | "chronos"
 export const AI_MODELS: AiModel[] = ["kronos", "chronos"]
 /** Màu riêng của từng AI (r,g,b): dùng cho nhãn, đường, vùng dao động và chấm màu trong menu / bảng điểm. */
-export const AI_COLOR: Record<AiModel, string> = { kronos: "232,177,58", chronos: "56,189,248" }
-export const AI_NAME: Record<AiModel, string> = { kronos: "Kronos", chronos: "Chronos-Bolt" }
+/** Các AI chỉ có trong bảng So sánh AI, không vẽ trên biểu đồ. */
+export type ScoreModel = AiModel | "kronos_small" | "chronos2"
+export const AI_COLOR: Record<ScoreModel, string> = {
+  kronos: "232,177,58",
+  kronos_small: "249,115,22",
+  chronos: "56,189,248",
+  chronos2: "167,139,250",
+}
+export const AI_NAME: Record<ScoreModel, string> = {
+  kronos: "Kronos",
+  kronos_small: "Kronos-small",
+  chronos: "Chronos-Bolt",
+  chronos2: "Chronos-2",
+}
 
 export interface ScoreRow {
   mae: number
@@ -164,7 +176,7 @@ export interface AiScore {
   points: number
   from: number
   to: number
-  models: Record<AiModel | "naive", ScoreRow>
+  models: Record<ScoreModel | "naive", ScoreRow>
 }
 
 export interface BacktestTrade {

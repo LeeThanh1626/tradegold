@@ -26,7 +26,7 @@ import {
   AI_COLOR,
   AI_NAME,
   api,
-  type AiModel,
+  type ScoreModel,
   type AiScore,
   type BacktestSummary,
   type LogEntry,
@@ -239,7 +239,7 @@ function BotLog() {
   )
 }
 
-const SCORE_ROWS: (AiModel | "naive")[] = ["kronos", "chronos", "naive"]
+const SCORE_ROWS: (ScoreModel | "naive")[] = ["kronos", "kronos_small", "chronos", "chronos2", "naive"]
 
 function AiCompare({ timeframe, digits }: { timeframe: string; digits: number }) {
   const { t } = useI18n()

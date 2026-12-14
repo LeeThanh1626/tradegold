@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, mt5_client as mt, updater
+from . import config, mt5_client as mt, mtf, updater
 from .analysis import analyze
 from .bot import bot
 
@@ -132,6 +132,48 @@ def analysis(tf: str = "M15", swing: int = 10):
     if not hit or hit[0] != stamp:
         hit = _analysis[key] = (stamp, analyze(bars, swing))
     return hit[1]
+
+
+@app.get("/api/mtf")
+def mtf_route():
+    """Luật nhiều khung cho ô Đặt lệnh: từng điều kiện của MUA và BÁN."""
+    return mtf.check()
+
+
+class MtfIn(BaseModel):
+    trend: str
+    zone: str
+
+
+@app.put("/api/mtf")
+def mtf_settings(body: MtfIn):
+    """Chọn khung hướng chính và bật/tắt điều kiện vùng cho mã của tab này (bot chạy mã này cũng dùng)."""
+    try:
+        mtf.save_settings(body.trend, body.zone)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return mtf.check()
+
+
+@app.post("/api/mtf/tune")
+def mtf_tune_start():
+    """Tìm cài đặt luật tối ưu cho mã của tab này (chạy nền vài phút). Hỏi tiến độ bằng GET."""
+    from . import mtf_tune
+    mtf_tune.start()
+    return mtf_tune.status()
+
+
+@app.get("/api/mtf/tune")
+def mtf_tune_status():
+    from . import mtf_tune
+    return mtf_tune.status()
+
+
+@app.post("/api/mtf/tune/stop")
+def mtf_tune_stop():
+    from . import mtf_tune
+    mtf_tune.stop()
+    return mtf_tune.status()
 
 
 @app.get("/api/forecast")
@@ -278,23 +320,29 @@ class BotSettingsIn(BaseModel):
     volume: float = Field(gt=0)
     max_daily_loss_pct: float
     ignore_daily_loss: bool
+    signal: str = "kronos"
+    confirm: str = "bolt"
+    confirm_min_atr: float = 0.0
+    sl_atr: float = 1.5
+    tp_atr: float = 3.0
 
 
 @app.put("/api/bot/settings")
 def bot_settings(body: BotSettingsIn):
     try:
-        bot.update(body.timeframe, body.volume, body.max_daily_loss_pct, body.ignore_daily_loss)
+        bot.update(body.timeframe, body.volume, body.max_daily_loss_pct, body.ignore_daily_loss, body.signal,
+                   body.confirm, body.confirm_min_atr, body.sl_atr, body.tp_atr)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return bot.status()
 
 
 @app.get("/api/bot/plan")
-def bot_plan(tf: str = "M15", volume: float = 0.01):
-    """Tính trước cho khung + số lot đang nhập: SL/TP, tiền lỗ/lời nếu chạm, ký quỹ."""
-    if tf not in mt.TIMEFRAMES or volume <= 0:
-        raise HTTPException(400, "Khung hoặc số lot không hợp lệ")
-    return bot.plan(tf, volume)
+def bot_plan(tf: str = "M15", volume: float = 0.01, sl_atr: float | None = None, tp_atr: float | None = None):
+    """Tính trước cho khung + số lot + SL/TP đang nhập: SL/TP, tiền lỗ/lời nếu chạm, ký quỹ."""
+    if tf not in mt.TIMEFRAMES or volume <= 0 or (sl_atr or 1) <= 0 or (tp_atr or 1) <= 0:
+        raise HTTPException(400, "Khung, số lot hoặc SL/TP không hợp lệ")
+    return bot.plan(tf, volume, sl_atr, tp_atr)
 
 
 @app.get("/api/bot/logs")

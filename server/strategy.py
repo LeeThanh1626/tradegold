@@ -24,9 +24,11 @@ def signal(move, atr_value, min_atr):
     return None
 
 
-def confirmed(sig, chronos_move):
-    """Chronos có đoán cùng hướng với tín hiệu của Kronos không (đoán đứng yên = không xác nhận)."""
-    return chronos_move > 0 if sig == "buy" else chronos_move < 0
+def confirmed(sig, chronos_move, min_move=0.0):
+    """Chronos có đoán cùng hướng với tín hiệu không (đoán đứng yên = không xác nhận),
+    và đoán giá đi ít nhất min_move theo hướng đó."""
+    d = chronos_move if sig == "buy" else -chronos_move
+    return d > 0 and d >= min_move
 
 
 def ai_signal(last_close, forecast_candles, atr_value, min_atr):

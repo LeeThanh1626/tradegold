@@ -1,4 +1,4 @@
-import { Loader2Icon, MinusIcon, PlusIcon } from "lucide-react"
+import { CheckIcon, Loader2Icon, MinusIcon, PlusIcon, SparklesIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -13,10 +13,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { MtfTuneDialog } from "@/components/mtf-tune-dialog"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { api, type Side, type Tick } from "@/lib/api"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { usePoll } from "@/hooks/use-poll"
+import { api, MTF_TRENDS, MTF_ZONES, type Mtf, type MtfSettings, type MtfSide, type Side, type Tick } from "@/lib/api"
 import { num } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -72,6 +75,96 @@ function PriceField({
   )
 }
 
+type Translate = ReturnType<typeof useI18n>["t"]
+const ruleLabel = (t: Translate, r: MtfSide["rules"][number]) =>
+  r.key === "trend" || r.key === "zone" ? t(`mtf.${r.key}`, { tf: r.tf ?? "" }) : t(`mtf.${r.key}`)
+const tfPair = (v: string) => (v === "H4H1" ? "H4+H1" : v === "M30M15" ? "M30+M15" : v)
+
+/** Luật nhiều khung: mỗi điều kiện một dòng, đạt/chưa đạt cho MUA và BÁN. Chỉ để cảnh báo, không chặn lệnh.
+ * Khung hướng chính và điều kiện vùng chọn riêng cho từng mã (bot chạy mã đó cũng dùng). */
+function MtfChecklist({
+  mtf,
+  error,
+  onChange,
+  onTune,
+}: {
+  mtf?: Mtf
+  error?: string
+  onChange: (s: MtfSettings) => void
+  onTune: () => void
+}) {
+  const { t } = useI18n()
+  const mark = (ok: boolean) =>
+    ok ? <CheckIcon className="size-3.5 text-up" /> : <XIcon className="size-3.5 text-muted-foreground/60" />
+  return (
+    <div className="grid gap-1 rounded-lg border p-2.5 text-xs">
+      <div className="grid grid-cols-[1fr_2.5rem_2.5rem] items-center font-medium">
+        <span>{t("mtf.title")}</span>
+        <span className="text-center text-up">{t("order.buy")}</span>
+        <span className="text-center text-down">{t("order.sell")}</span>
+      </div>
+      {mtf && (
+        <div className="flex flex-wrap items-center justify-between gap-2 py-1 text-muted-foreground">
+          <div className="flex items-center gap-1.5">
+            <span>{t("mtf.trendPick")}</span>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={mtf.settings.trend}
+              onValueChange={(v) => v && onChange({ ...mtf.settings, trend: v as MtfSettings["trend"] })}
+            >
+              {MTF_TRENDS.map((v) => (
+                <ToggleGroupItem key={v} value={v} className="h-6 px-2 font-mono text-[11px]">
+                  {tfPair(v)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span>{t("mtf.zonePick")}</span>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={mtf.settings.zone}
+              onValueChange={(v) => v && onChange({ ...mtf.settings, zone: v as MtfSettings["zone"] })}
+            >
+              {MTF_ZONES.map((v) => (
+                <ToggleGroupItem key={v} value={v} className="h-6 px-2 font-mono text-[11px]">
+                  {v === "off" ? t("mtf.zoneOff") : tfPair(v)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+          <Button size="xs" variant="outline" onClick={onTune}>
+            <SparklesIcon />
+            {t("mtf.tune")}
+          </Button>
+        </div>
+      )}
+      {!mtf ? (
+        <p className="text-muted-foreground">{error ? `${t("mtf.fail")}: ${error}` : t("mtf.loading")}</p>
+      ) : (
+        mtf.buy.rules.map((r, i) => {
+          const sell = mtf.sell.rules[i]
+          const detail = r.detail || sell.detail
+          return (
+            <div key={r.key + (r.tf ?? "")} className="grid grid-cols-[1fr_2.5rem_2.5rem] items-center text-muted-foreground">
+              <span>
+                {ruleLabel(t, r)}
+                {detail && <span className="font-mono"> · {detail}</span>}
+              </span>
+              <span className="flex justify-center">{mark(r.ok)}</span>
+              <span className="flex justify-center">{mark(sell.ok)}</span>
+            </div>
+          )
+        })
+      )}
+    </div>
+  )
+}
+
 export function OrderTicket({ tick, enabled }: { tick?: Tick; enabled: boolean }) {
   const { t } = useI18n()
   const sideLabel = (side: Side) => (side === "buy" ? t("order.buy") : t("order.sell"))
@@ -80,6 +173,20 @@ export function OrderTicket({ tick, enabled }: { tick?: Tick; enabled: boolean }
   const [tp, setTp] = useState("")
   const [confirm, setConfirm] = useState<Side | null>(null)
   const [busy, setBusy] = useState(false)
+  const [tuneOpen, setTuneOpen] = useState(false)
+  const mtf = usePoll(api.mtf, 30000, [tick?.symbol]) // server tính lại khi có nến M5 mới đóng
+  const mtfMissing = confirm && mtf.data && !mtf.data[confirm].ok
+    ? mtf.data[confirm].rules.filter((r) => !r.ok).map((r) => ruleLabel(t, r))
+    : []
+  const saveMtf = async (s: MtfSettings) => {
+    try {
+      await api.mtfSettings(s)
+      await mtf.refresh()
+    } catch (e) {
+      toast.error(t("mtf.saveFail"), { description: (e as Error).message })
+      throw e
+    }
+  }
 
   const step = tick?.volume_step ?? 0.01
   const vol = parse(volume)
@@ -178,6 +285,20 @@ export function OrderTicket({ tick, enabled }: { tick?: Tick; enabled: boolean }
           />
         </div>
 
+        <MtfChecklist
+          mtf={mtf.data}
+          error={mtf.error}
+          onChange={(s) => saveMtf(s).catch(() => {})}
+          onTune={() => setTuneOpen(true)}
+        />
+        <MtfTuneDialog
+          open={tuneOpen}
+          onOpenChange={setTuneOpen}
+          symbol={tick?.symbol}
+          current={mtf.data?.settings}
+          onApply={saveMtf}
+        />
+
         <div className="grid grid-cols-2 gap-2">
           {(["sell", "buy"] as const).map((side) => {
             const err = errorFor(side)
@@ -226,6 +347,23 @@ export function OrderTicket({ tick, enabled }: { tick?: Tick; enabled: boolean }
                   })}
                 </span>
                 <span>{t("order.slTp", { sl: slN || t("order.no"), tp: tpN || t("order.no") })}</span>
+                {(mtfMissing.length > 0 || !mtf.data) && (
+                  <div className="mt-2 flex gap-2 rounded-md bg-amber-500/10 p-2 text-left font-sans text-amber-700 dark:text-amber-400">
+                    <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+                    {mtf.data ? (
+                      <div>
+                        {t("mtf.warn")}
+                        <ul className="list-disc pl-4">
+                          {mtfMissing.map((m) => (
+                            <li key={m}>{m}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <span>{t("mtf.unknown")}</span>
+                    )}
+                  </div>
+                )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>

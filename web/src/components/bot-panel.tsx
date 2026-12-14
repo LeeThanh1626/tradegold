@@ -24,7 +24,7 @@ import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { usePoll } from "@/hooks/use-poll"
-import { api, TIMEFRAMES, type BotStatus } from "@/lib/api"
+import { api, BOT_CONFIRMS, BOT_SIGNALS, TIMEFRAMES, type BotConfirm, type BotSignal, type BotStatus } from "@/lib/api"
 import { money, num, serverTime } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -62,14 +62,34 @@ export const BotPanel = memo(function BotPanel({
   const [ignoreLoss, setIgnoreLoss] = useState(s.ignore_daily_loss)
   const lossPct = Number(loss)
   const validLoss = lossPct > 0 && lossPct <= 100
+  const [signal, setSignal] = useState<BotSignal>(s.signal)
+  const [confirm, setConfirm] = useState<BotConfirm>(s.confirm)
+  const [minMove, setMinMove] = useState(String(s.confirm_min_atr))
+  const [sl, setSl] = useState(String(s.sl_atr))
+  const [tp, setTp] = useState(String(s.tp_atr))
+  const minMoveN = Number(minMove)
+  const slN = Number(sl)
+  const tpN = Number(tp)
+  const validMinMove = minMove !== "" && minMoveN >= 0 && minMoveN <= 3
+  const validSl = slN >= 0.2 && slN <= 10
+  const validTp = tpN >= 0.2 && tpN <= 20
   const dirty =
     tf !== s.timeframe ||
     vol !== s.volume ||
     lossPct !== s.max_daily_loss_pct ||
-    ignoreLoss !== s.ignore_daily_loss
-  const canApply = dirty && validLot && validLoss
-  // Số liệu tự tính theo khung + lot đang nhập (chưa cần bấm Áp dụng), làm mới mỗi 5 giây theo ATR mới
-  const plan = usePoll(() => (validLot ? api.botPlan(tf, vol) : Promise.resolve(undefined)), 5000, [tf, lot])
+    ignoreLoss !== s.ignore_daily_loss ||
+    signal !== s.signal ||
+    confirm !== s.confirm ||
+    minMoveN !== s.confirm_min_atr ||
+    slN !== s.sl_atr ||
+    tpN !== s.tp_atr
+  const canApply = dirty && validLot && validLoss && validMinMove && validSl && validTp
+  // Số liệu tự tính theo khung + lot + SL/TP đang nhập (chưa cần bấm Áp dụng), làm mới mỗi 5 giây theo ATR mới
+  const plan = usePoll(
+    () => (validLot && validSl && validTp ? api.botPlan(tf, vol, slN, tpN) : Promise.resolve(undefined)),
+    5000,
+    [tf, lot, sl, tp],
+  )
   const p = plan.data
 
   // Cài đặt đổi từ nơi khác (tab khác, khởi động lại server) -> đồng bộ lại ô nhập
@@ -78,7 +98,22 @@ export const BotPanel = memo(function BotPanel({
     setLot(String(s.volume))
     setLoss(String(s.max_daily_loss_pct))
     setIgnoreLoss(s.ignore_daily_loss)
-  }, [s.timeframe, s.volume, s.max_daily_loss_pct, s.ignore_daily_loss])
+    setSignal(s.signal)
+    setConfirm(s.confirm)
+    setMinMove(String(s.confirm_min_atr))
+    setSl(String(s.sl_atr))
+    setTp(String(s.tp_atr))
+  }, [
+    s.timeframe,
+    s.volume,
+    s.max_daily_loss_pct,
+    s.ignore_daily_loss,
+    s.signal,
+    s.confirm,
+    s.confirm_min_atr,
+    s.sl_atr,
+    s.tp_atr,
+  ])
 
   const apply = async () => {
     setSaving(true)
@@ -88,6 +123,11 @@ export const BotPanel = memo(function BotPanel({
         volume: vol,
         max_daily_loss_pct: lossPct,
         ignore_daily_loss: ignoreLoss,
+        signal,
+        confirm,
+        confirm_min_atr: minMoveN,
+        sl_atr: slN,
+        tp_atr: tpN,
       })
       toast.success(t("bot.applied", { tf, lot: vol }))
     } catch (e) {
@@ -183,6 +223,75 @@ export const BotPanel = memo(function BotPanel({
           </ToggleGroup>
         </div>
         <div className="grid gap-1.5">
+          <Label>{t("bot.signal")}</Label>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            className="w-full"
+            value={signal}
+            onValueChange={(v) => v && setSignal(v as BotSignal)}
+          >
+            {BOT_SIGNALS.map((x) => (
+              <ToggleGroupItem key={x} value={x} className="flex-1 px-1 text-xs">
+                {t(`bot.signal.${x}`)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <div className="grid gap-1.5">
+          <Label>{t("bot.confirm")}</Label>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            className="w-full"
+            value={confirm}
+            onValueChange={(v) => v && setConfirm(v as BotConfirm)}
+          >
+            {BOT_CONFIRMS.map((x) => (
+              <ToggleGroupItem key={x} value={x} className="flex-1 px-1 text-xs">
+                {t(`bot.confirm.${x}`)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <div className="grid gap-1.5">
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                ["bot-min-move", "bot.minMove", minMove, setMinMove, validMinMove, 0, 0.25],
+                ["bot-sl", "bot.sl", sl, setSl, validSl, 0.2, 0.25],
+                ["bot-tp", "bot.tp", tp, setTp, validTp, 0.2, 0.25],
+              ] as const
+            ).map(([id, label, value, set, valid, min, step]) => (
+              <div key={id} className="grid gap-1">
+                <Label htmlFor={id} className="text-xs">
+                  {t(label)}
+                </Label>
+                <div className="relative">
+                  <Input
+                    id={id}
+                    type="number"
+                    min={min}
+                    step={step}
+                    inputMode="decimal"
+                    className="pr-11 font-mono tabular-nums"
+                    aria-invalid={!valid}
+                    value={value}
+                    onChange={(e) => set(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && canApply && apply()}
+                  />
+                  <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-xs text-muted-foreground">
+                    ×ATR
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{t("bot.levelsHint")}</p>
+        </div>
+        <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="bot-loss">{t("bot.dailyLoss")}</Label>
             <Label className="text-xs font-normal text-muted-foreground">
@@ -267,7 +376,9 @@ export const BotPanel = memo(function BotPanel({
             </p>
           )}
           {p && (
-            <p className="text-xs text-muted-foreground">{t("bot.planHint", { tf, atr: num(p.atr) })}</p>
+            <p className="text-xs text-muted-foreground">
+              {t("bot.planHint", { tf, atr: num(p.atr), sl: validSl ? slN : "—", tp: validTp ? tpN : "—" })}
+            </p>
           )}
         </div>
       </CardContent>

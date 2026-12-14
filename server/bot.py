@@ -1,6 +1,8 @@
-"""Bot AI duy nhất: Kronos ra tín hiệu mua/bán, Chronos xác nhận (hai AI phải cùng hướng), rồi bộ lọc kỹ thuật
-(EMA, RSI, cấu trúc thị trường) không ngược tín hiệu thì mới vào lệnh.
-Người dùng chỉ chọn khung và số lot, còn lại bot tự tính. Chỉ để minh hoạ, không phải khuyến nghị đầu tư."""
+"""Bot AI duy nhất: Kronos (hoặc luật nhiều khung) ra tín hiệu mua/bán, AI xác nhận (Chronos-Bolt, Chronos-2,
+cả hai hoặc một trong hai, có thể đòi đoán giá đi đủ xa), rồi bộ lọc kỹ thuật (EMA, RSI, cấu trúc thị trường)
+không ngược tín hiệu, rồi luật nhiều khung (hướng chính, vùng OB/FVG, M5 vào lệnh; chọn riêng cho từng mã ở ô
+Đặt lệnh) đủ điều kiện thì mới vào lệnh. SL/TP theo bội số ATR chỉnh được.
+Chỉ để minh hoạ, không phải khuyến nghị đầu tư."""
 
 import threading
 import time
@@ -8,22 +10,32 @@ from collections import deque
 from dataclasses import asdict, dataclass, replace
 
 from . import config, mt5_client as mt
-from .forecast import LOOKBACK, chronos_quantiles, forecast
+from .forecast import CHRONOS_2, CHRONOS_BOLT, LOOKBACK, chronos_quantiles, forecast
+from .mtf import check as mtf_check, missing as mtf_missing
 from .strategy import AI_HORIZON, ai_signal, atr, confirmed, ta_block
+
+
+SIGNALS = ("kronos", "rules")  # nguồn tín hiệu: Kronos, hoặc luật nhiều khung (không chạy Kronos)
+CONFIRMS = {"bolt": (CHRONOS_BOLT,), "chronos2": (CHRONOS_2,),  # AI xác nhận -> các mô hình phải hỏi
+            "both": (CHRONOS_BOLT, CHRONOS_2), "either": (CHRONOS_BOLT, CHRONOS_2)}
+AI_NAMES = {CHRONOS_BOLT: "Chronos", CHRONOS_2: "Chronos-2"}
 
 
 @dataclass(frozen=True)
 class BotSettings:
-    """Người dùng chỉnh timeframe, volume và giới hạn lỗ ngày. AI quyết định chiều lệnh; các mức còn lại cố định."""
-    timeframe: str = "M15"
+    """Người dùng chỉnh khung, lot, giới hạn lỗ ngày, nguồn tín hiệu, AI xác nhận và SL/TP; còn lại cố định."""
+    timeframe: str = "M5"  # luật nhiều khung vào lệnh ở M5
     volume: float = 0.01  # lot mỗi lệnh; 0.01 lot vàng = 1 ounce
     atr_period: int = 14
-    sl_atr: float = 1.5  # SL = 1.5 x ATR
-    tp_atr: float = 3.0  # TP = 3 x ATR
+    sl_atr: float = 1.5  # SL = sl_atr x ATR
+    tp_atr: float = 3.0  # TP = tp_atr x ATR
     max_positions: int = 1
     max_daily_loss_pct: float = 3.0  # lỗ trong ngày vượt mức này thì bot ngừng vào lệnh
     ignore_daily_loss: bool = False  # True: bỏ qua giới hạn lỗ ngày, lỗ bao nhiêu bot vẫn vào lệnh
-    ai_min_atr: float = 0.5  # AI dự đoán giá đi ít nhất 0.5 x ATR sau 10 nến thì vào lệnh
+    ai_min_atr: float = 0.5  # Kronos dự đoán giá đi ít nhất 0.5 x ATR sau 10 nến thì ra tín hiệu
+    signal: str = "kronos"  # một trong SIGNALS
+    confirm: str = "bolt"  # một trong CONFIRMS: "both" = mọi mô hình phải đồng ý, "either" = một mô hình là đủ
+    confirm_min_atr: float = 0.0  # AI xác nhận phải đoán giá đi ít nhất bấy nhiêu x ATR; 0 = chỉ cần cùng hướng
 
 
 class Bot:
@@ -53,43 +65,56 @@ class Bot:
             "settings": asdict(self.settings),
         }
 
-    def update(self, timeframe: str, volume: float, max_daily_loss_pct: float, ignore_daily_loss: bool):
+    def update(self, timeframe: str, volume: float, max_daily_loss_pct: float, ignore_daily_loss: bool,
+               signal: str = "kronos", confirm: str = "bolt", confirm_min_atr: float = 0.0,
+               sl_atr: float = 1.5, tp_atr: float = 3.0):
         if timeframe not in mt.TIMEFRAMES:
             raise ValueError("Khung thời gian không hợp lệ")
         if not 0 < max_daily_loss_pct <= 100:
             raise ValueError("Lỗ tối đa mỗi ngày phải lớn hơn 0 và không quá 100%")
+        if signal not in SIGNALS or confirm not in CONFIRMS:
+            raise ValueError("Nguồn tín hiệu hoặc AI xác nhận không hợp lệ")
+        if not 0 <= confirm_min_atr <= 3:
+            raise ValueError("Mức AI xác nhận phải từ 0 tới 3 x ATR")
+        if not (0.2 <= sl_atr <= 10 and 0.2 <= tp_atr <= 20):
+            raise ValueError("SL phải từ 0.2 tới 10 x ATR, TP từ 0.2 tới 20 x ATR")
         with self._symbol():
             info = mt.symbol_info()
         steps = round(volume / info.volume_step)
         if not info.volume_min <= volume <= info.volume_max or abs(steps * info.volume_step - volume) > 1e-9:
             raise ValueError(f"Số lot phải từ {info.volume_min} tới {info.volume_max}, bước {info.volume_step}")
         self.settings = replace(self.settings, timeframe=timeframe, volume=round(volume, 2),
-                                max_daily_loss_pct=max_daily_loss_pct, ignore_daily_loss=ignore_daily_loss)
+                                max_daily_loss_pct=max_daily_loss_pct, ignore_daily_loss=ignore_daily_loss,
+                                signal=signal, confirm=confirm, confirm_min_atr=confirm_min_atr,
+                                sl_atr=sl_atr, tp_atr=tp_atr)
         self.last_bar_time = None  # đổi khung -> xét lại ngay nến đã đóng gần nhất
         loss = "bỏ qua giới hạn lỗ ngày" if ignore_daily_loss else f"lỗ tối đa {max_daily_loss_pct:g}%/ngày"
-        self.log(f"Cài đặt: khung {timeframe}, {self.settings.volume} lot mỗi lệnh, {loss}")
+        src = "Kronos" if signal == "kronos" else "luật nhiều khung"
+        self.log(f"Cài đặt: khung {timeframe}, {self.settings.volume} lot mỗi lệnh, {loss}, tín hiệu {src}, "
+                 f"AI xác nhận {confirm} ≥{confirm_min_atr:g}×ATR, SL {sl_atr:g}×ATR, TP {tp_atr:g}×ATR")
 
-    def plan(self, timeframe: str, volume: float):
-        """Tự tính từ khung + số lot: khoảng SL/TP theo ATR, tiền lỗ/lời nếu chạm, ký quỹ."""
+    def plan(self, timeframe: str, volume: float, sl_atr: float | None = None, tp_atr: float | None = None):
+        """Tự tính từ khung + số lot (+ SL/TP đang nhập, mặc định theo cài đặt): khoảng SL/TP theo ATR,
+        tiền lỗ/lời nếu chạm, ký quỹ."""
         with self._symbol():
-            return self._plan(timeframe, volume)
+            return self._plan(timeframe, volume, sl_atr or self.settings.sl_atr, tp_atr or self.settings.tp_atr)
 
     def _symbol(self):
         """Đang chạy: tính theo mã của bot (tab đang xem mã khác vẫn thấy đúng số của bot). Đang tắt: mã của tab."""
         return mt.using(self.symbol if self.running else None)
 
-    def _plan(self, timeframe, volume):
+    def _plan(self, timeframe, volume, sl_atr, tp_atr):
         s = self.settings
         closed = mt.candles(timeframe, s.atr_period + 2)[:-1]
         a = atr(closed, s.atr_period)
         acc = mt.account()
-        sl_money = mt.money_for_move(volume, s.sl_atr * a)
+        sl_money = mt.money_for_move(volume, sl_atr * a)
         return {
             "atr": a,
-            "sl_distance": s.sl_atr * a,
-            "tp_distance": s.tp_atr * a,
+            "sl_distance": sl_atr * a,
+            "tp_distance": tp_atr * a,
             "sl_money": sl_money,
-            "tp_money": mt.money_for_move(volume, s.tp_atr * a),
+            "tp_money": mt.money_for_move(volume, tp_atr * a),
             "sl_pct": sl_money / acc["equity"] * 100 if acc["equity"] else 0,
             "margin": mt.margin_for(volume),
             "margin_free": acc["margin_free"],
@@ -167,24 +192,38 @@ class Bot:
 
         a = atr(closed, s.atr_period)
         last_close = closed[-1]["close"]
-        candles = forecast(bars, s.timeframe, 30)["candles"]
-        # Chronos: giá đóng dự đoán (mức giữa 50%) sau AI_HORIZON nến, cùng tầm nhìn với tín hiệu Kronos
-        chronos = float(chronos_quantiles([[b["close"] for b in closed]], AI_HORIZON)[0, -1, 1]) - last_close
+        candles = forecast(bars, s.timeframe, 30)["candles"] if s.signal == "kronos" else None
+        # AI xác nhận: giá đóng dự đoán (mức giữa 50%) sau AI_HORIZON nến, cùng tầm nhìn với tín hiệu Kronos
+        closes = [b["close"] for b in closed]
+        moves = {repo: float(chronos_quantiles([closes], AI_HORIZON, repo=repo)[0, -1, 1]) - last_close
+                 for repo in CONFIRMS[s.confirm]}
         if stop.is_set():  # bot bị tắt trong lúc AI đang dự đoán (mất vài giây) -> không gửi lệnh nữa
             return
-        self._trade(s, closed, candles, chronos, a)
+        self._trade(s, closed, candles, moves, a)
         self.last_bar_time = bar_time
 
-    def _trade(self, s, closed, candles, chronos, a):
-        sig, move = ai_signal(closed[-1]["close"], candles, a, s.ai_min_atr)
+    def _trade(self, s, closed, candles, moves, a):
+        if s.signal == "kronos":
+            sig, move = ai_signal(closed[-1]["close"], candles, a, s.ai_min_atr)
+            source = f"Kronos {move:+.2f} ({move / a if a else 0:+.1f}×ATR)"
+        else:  # luật nhiều khung ra tín hiệu: chiều nào đủ mọi điều kiện (chỉ một chiều) thì theo chiều đó
+            rule = mtf_check()
+            ok = [side for side in ("buy", "sell") if rule[side]["ok"]]
+            sig = ok[0] if len(ok) == 1 else None
+            source = "Luật nhiều khung " + (sig.upper() if sig else "chưa đủ")
         verdict = sig.upper() if sig else "đứng ngoài"
-        # Kronos lấy mẫu ngẫu nhiên nên tín hiệu nhiễu; chỉ vào lệnh khi Chronos (không ngẫu nhiên) đoán cùng hướng
-        if sig and not confirmed(sig, chronos):
-            sig, verdict = None, "đứng ngoài (hai AI ngược hướng)"
+        # Kronos lấy mẫu ngẫu nhiên nên tín hiệu nhiễu; chỉ vào lệnh khi AI xác nhận (không ngẫu nhiên) đồng ý
+        agree = [confirmed(sig, m, s.confirm_min_atr * a) for m in moves.values()] if sig else []
+        if sig and not (any(agree) if s.confirm == "either" else all(agree)):
+            sig, verdict = None, "đứng ngoài (AI xác nhận chưa đồng ý)"
         blocked = sig and ta_block(sig, closed)
         if blocked:
             sig, verdict = None, f"đứng ngoài (bộ lọc kỹ thuật: {blocked})"
-        self.log(f"Kronos {move:+.2f} ({move / a if a else 0:+.1f}×ATR), Chronos {chronos:+.2f} sau {AI_HORIZON} nến -> {verdict}")
+        miss = sig and mtf_missing(sig)
+        if miss:
+            sig, verdict = None, f"đứng ngoài (luật nhiều khung: {miss})"
+        ais = ", ".join(f"{AI_NAMES[r]} {m:+.2f}" for r, m in moves.items())
+        self.log(f"{source}, {ais} sau {AI_HORIZON} nến -> {verdict}")
         self.last_signal = sig
         if sig is None:
             return

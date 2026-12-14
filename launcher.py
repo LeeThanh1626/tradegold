@@ -4,6 +4,7 @@ Menu khay: Mở Gold Desk · Bật/tắt bot · Thoát (tắt app, bot dừng; l
 `GoldDesk.exe --no-browser`: chạy mà không mở trình duyệt (bộ cài dùng khi mở lại app sau khi tự cập nhật)."""
 
 import ctypes
+import multiprocessing
 import os
 import socket
 import sys
@@ -119,4 +120,5 @@ def main():
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()  # bản .exe: tiến trình con của bộ tìm cài đặt luật không chạy lại cả app
     main()

@@ -7,6 +7,7 @@ import numpy as np
 
 from server import mt5_client as mt
 from server.bot import Bot
+from server.forecast import CHRONOS_2, CHRONOS_BOLT
 
 from . import fake_mt5 as fake
 
@@ -16,11 +17,18 @@ def rising(bars, tf, n):
     return {"candles": [{"close": bars[-2]["close"] + 500}] * n}
 
 
-def two_ais(kronos=rising, chronos=+100.0, ta=None):
-    """Thay cả hai AI của bot bằng bản giả. chronos: mức chênh Chronos dự đoán so với giá đóng cuối.
-    ta: lý do bộ lọc kỹ thuật chặn lệnh (None = cho vào). Nến giả chạy theo giờ thật nên không dùng bộ lọc thật."""
-    return patch.multiple("server.bot", forecast=kronos, ta_block=lambda sig, closed: ta,
-                          chronos_quantiles=lambda series, horizon: np.full((1, horizon, 3), series[0][-1] + chronos))
+def two_ais(kronos=rising, chronos=+100.0, ta=None, mtf=None, chronos2=None, rule=None):
+    """Thay cả hai AI của bot bằng bản giả. chronos / chronos2: mức chênh Chronos-Bolt / Chronos-2 dự đoán so với
+    giá đóng cuối (chronos2 None = như Chronos-Bolt).
+    ta: lý do bộ lọc kỹ thuật chặn lệnh (None = cho vào). Nến giả chạy theo giờ thật nên không dùng bộ lọc thật.
+    mtf: các điều kiện luật nhiều khung chưa đạt (None = đủ luật). rule: chiều luật nhiều khung đủ điều kiện
+    ("buy", "sell", "both" hoặc None) khi bot lấy tín hiệu từ luật."""
+    moves = {CHRONOS_BOLT: chronos, CHRONOS_2: chronos if chronos2 is None else chronos2}
+    sides = {"buy": {"ok": rule in ("buy", "both")}, "sell": {"ok": rule in ("sell", "both")}}
+    return patch.multiple("server.bot", forecast=kronos, ta_block=lambda sig, closed: ta, mtf_missing=lambda sig: mtf,
+                          mtf_check=lambda: {"settings": {}, **sides},
+                          chronos_quantiles=lambda series, horizon, repo: np.full((1, horizon, 3),
+                                                                                  series[0][-1] + moves[repo]))
 
 
 class BotTest(unittest.TestCase):
@@ -67,7 +75,47 @@ class BotTest(unittest.TestCase):
                 self.bot._step(self.stop)
             self.assertEqual(fake.state.positions, [])
             self.assertIsNone(self.bot.last_signal)
-        self.assertIn("hai AI ngược hướng", self.bot.logs[0]["msg"])
+        self.assertIn("AI xác nhận chưa đồng ý", self.bot.logs[0]["msg"])
+
+    def test_confirm_strength_and_models(self):
+        """ATR nến giả = 1: AI xác nhận phải đoán đi ít nhất confirm_min_atr; both/either với hai mô hình."""
+        cases = [  # (confirm, ngưỡng x ATR, Chronos-Bolt, Chronos-2, có vào lệnh)
+            ("bolt", 0.5, +0.3, None, False),
+            ("bolt", 0.5, +0.8, None, True),
+            ("chronos2", 0.0, -1.0, +1.0, True),
+            ("both", 0.0, +1.0, -1.0, False),
+            ("either", 0.0, +1.0, -1.0, True),
+            ("either", 0.5, +0.2, +0.3, False),
+        ]
+        for confirm, k, bolt, c2, opens in cases:
+            fake.reset()
+            self.bot.update("M5", 0.01, 3, False, confirm=confirm, confirm_min_atr=k)
+            with two_ais(chronos=bolt, chronos2=c2), patch("server.bot.atr", lambda bars, n: 1.0):
+                self.bot._step(self.stop)
+            self.assertEqual(len(fake.state.positions), int(opens), (confirm, k, bolt, c2))
+
+    def test_rules_signal_skips_kronos_and_uses_sl_tp_multipliers(self):
+        def no_kronos(bars, tf, n):
+            raise AssertionError("không được chạy Kronos khi lấy tín hiệu từ luật nhiều khung")
+
+        self.bot.update("M5", 0.01, 3, False, signal="rules", sl_atr=2, tp_atr=4)
+        with two_ais(kronos=no_kronos, chronos=-5.0, rule="sell"), patch("server.bot.atr", lambda bars, n: 1.0):
+            self.bot._step(self.stop)
+        (p,) = fake.state.positions
+        self.assertEqual(p.type, fake.POSITION_TYPE_SELL)
+        self.assertAlmostEqual(p.sl - p.price_open, 2.0)
+        self.assertAlmostEqual(p.price_open - p.tp, 4.0)
+        for rule in (None, "both"):  # chưa đủ luật, hoặc cả hai chiều cùng đủ: đứng ngoài
+            fake.reset()
+            self.bot.last_bar_time = None
+            with two_ais(kronos=no_kronos, chronos=-5.0, rule=rule):
+                self.bot._step(self.stop)
+            self.assertEqual(fake.state.positions, [])
+
+    def test_rejects_bad_new_settings(self):
+        for kw in ({"signal": "x"}, {"confirm": "x"}, {"confirm_min_atr": -1}, {"sl_atr": 0}, {"tp_atr": 50}):
+            with self.assertRaises(ValueError, msg=kw):
+                self.bot.update("M5", 0.01, 3, False, **kw)
 
     def test_stays_out_when_technical_filter_blocks(self):
         with two_ais(ta="RSI 82 đang quá mua"):
@@ -75,6 +123,13 @@ class BotTest(unittest.TestCase):
         self.assertEqual(fake.state.positions, [])
         self.assertIsNone(self.bot.last_signal)
         self.assertIn("bộ lọc kỹ thuật: RSI 82 đang quá mua", self.bot.logs[0]["msg"])
+
+    def test_stays_out_when_multi_timeframe_rule_not_met(self):
+        with two_ais(mtf="H4 chưa cùng hướng"):
+            self.bot._step(self.stop)
+        self.assertEqual(fake.state.positions, [])
+        self.assertIsNone(self.bot.last_signal)
+        self.assertIn("luật nhiều khung: H4 chưa cùng hướng", self.bot.logs[0]["msg"])
 
     def test_retries_same_bar_after_broker_reject(self):
         fake.state.reject = 1

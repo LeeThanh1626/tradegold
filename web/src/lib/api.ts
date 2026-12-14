@@ -64,7 +64,15 @@ export interface BotSettings {
   max_daily_loss_pct: number
   ignore_daily_loss: boolean
   ai_min_atr: number
+  signal: BotSignal
+  confirm: BotConfirm
+  confirm_min_atr: number
 }
+
+export type BotSignal = "kronos" | "rules" // nguồn tín hiệu: Kronos, hoặc luật nhiều khung
+export const BOT_SIGNALS: BotSignal[] = ["kronos", "rules"]
+export type BotConfirm = "bolt" | "chronos2" | "both" | "either" // AI xác nhận
+export const BOT_CONFIRMS: BotConfirm[] = ["bolt", "chronos2", "both", "either"]
 
 export interface BotPlan {
   atr: number
@@ -126,6 +134,51 @@ export interface Analysis {
   ob: { time: number; top: number; bottom: number; dir: Dir; strength: number }[]
   liquidity: { time: number; end: number | null; price: number; dir: Dir }[]
   trend: Dir | null
+}
+
+/** Luật nhiều khung: hai khung hướng chính và khung vùng OB/FVG (chọn theo mã), M5 vào lệnh. */
+export type MtfKey = "trend" | "zone" | "m5" | "ema" | "rsi"
+export type MtfTrend = "H4H1" | "H1" | "M30M15"
+export const MTF_TRENDS: MtfTrend[] = ["H4H1", "H1", "M30M15"]
+export type MtfZone = "off" | MtfTrend // khung lấy vùng OB/FVG; off = không cần về vùng
+export const MTF_ZONES: MtfZone[] = ["off", "M30M15", "H4H1"]
+export interface MtfSettings {
+  trend: MtfTrend
+  zone: MtfZone
+}
+export interface MtfSide {
+  ok: boolean
+  rules: { key: MtfKey; ok: boolean; tf?: string; detail?: string }[]
+}
+export interface Mtf {
+  settings: MtfSettings
+  buy: MtfSide
+  sell: MtfSide
+}
+/** Kết quả thử 6 cách kết hợp hướng chính + vùng trên nến M5 cũ (không có AI), lãi/lỗ tính cho 0.01 lot. */
+export interface MtfTuneResult {
+  symbol: string
+  bars: number
+  from: number
+  to: number
+  currency: string
+  min_trades: number
+  best: MtfSettings | null
+  combos: (MtfSettings & {
+    trades: number
+    tp: number
+    tp_rate: number | null
+    profit_factor: number | null
+    total: number
+    max_drawdown: number
+  })[]
+}
+export interface MtfTuneStatus {
+  running: boolean
+  done: number
+  total: number
+  result: MtfTuneResult | null
+  error: string | null
 }
 
 export interface ForecastCandle {
@@ -290,6 +343,11 @@ export interface UpdateStatus {
 export const api = {
   candles: (tf: string, count = 400) => request<CandlesResponse>(`/api/candles?tf=${tf}&count=${count}`),
   analysis: (tf: string) => request<Analysis>(`/api/analysis?tf=${tf}`),
+  mtf: () => request<Mtf>("/api/mtf"),
+  mtfTune: () => request<MtfTuneStatus>("/api/mtf/tune"),
+  mtfTuneStart: () => post<MtfTuneStatus>("/api/mtf/tune"),
+  mtfTuneStop: () => post<MtfTuneStatus>("/api/mtf/tune/stop"),
+  mtfSettings: (body: MtfSettings) => request<Mtf>("/api/mtf", { method: "PUT", body: JSON.stringify(body) }),
   forecast: (tf: string) => request<{ candles: ForecastCandle[] }>(`/api/forecast?tf=${tf}&bars=30&live=true`),
   forecastLine: (tf: string) => request<{ line: ForecastPoint[] }>(`/api/forecast?tf=${tf}&bars=30&model=chronos`),
   aiScore: (tf: string) => request<AiScore>(`/api/forecast/score?tf=${tf}`),
@@ -311,9 +369,19 @@ export const api = {
   logout: () => post<{ ok: boolean }>("/api/logout"),
   botStart: () => post<BotStatus>("/api/bot/start"),
   botStop: () => post<BotStatus>("/api/bot/stop"),
-  botSettings: (body: { timeframe: string; volume: number; max_daily_loss_pct: number; ignore_daily_loss: boolean }) =>
-    request<BotStatus>("/api/bot/settings", { method: "PUT", body: JSON.stringify(body) }),
-  botPlan: (tf: string, volume: number) => request<BotPlan>(`/api/bot/plan?tf=${tf}&volume=${volume}`),
+  botSettings: (body: {
+    timeframe: string
+    volume: number
+    max_daily_loss_pct: number
+    ignore_daily_loss: boolean
+    signal: BotSignal
+    confirm: BotConfirm
+    confirm_min_atr: number
+    sl_atr: number
+    tp_atr: number
+  }) => request<BotStatus>("/api/bot/settings", { method: "PUT", body: JSON.stringify(body) }),
+  botPlan: (tf: string, volume: number, sl: number, tp: number) =>
+    request<BotPlan>(`/api/bot/plan?tf=${tf}&volume=${volume}&sl_atr=${sl}&tp_atr=${tp}`),
   update: () => request<UpdateStatus>("/api/update"),
   updateInstall: () => post<UpdateStatus["install"]>("/api/update/install"),
 }

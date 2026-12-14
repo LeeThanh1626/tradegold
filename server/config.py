@@ -8,10 +8,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv, set_key
 
-# Bản đóng gói .exe: tài nguyên (giao diện, mô hình) nằm trong gói, .env nằm ở %APPDATA%\GoldDesk
+# Bản đóng gói .exe: tài nguyên (giao diện, mô hình) nằm trong gói, .env nằm ở %APPDATA%\TradeDeskAI
 FROZEN = getattr(sys, "frozen", False)
 RESOURCE_DIR = Path(sys._MEIPASS) if FROZEN else Path(__file__).resolve().parent.parent
-ENV_PATH = Path(os.environ["APPDATA"]) / "GoldDesk" / ".env" if FROZEN else RESOURCE_DIR / ".env"
+ENV_PATH = Path(os.environ["APPDATA"]) / "TradeDeskAI" / ".env" if FROZEN else RESOURCE_DIR / ".env"
 load_dotenv(ENV_PATH)
 
 

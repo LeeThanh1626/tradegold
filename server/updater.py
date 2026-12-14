@@ -11,9 +11,9 @@ import urllib.request
 
 from . import config
 
-VERSION = "1.3.1"  # đổi ở đây khi ra bản mới; build.bat lấy số này đặt cho bộ cài
+VERSION = "1.3.2"  # đổi ở đây khi ra bản mới; build.bat lấy số này đặt cho bộ cài
 REPO = "LeeThanh1626/tradegold"
-ASSET = "GoldDesk-Setup.exe"
+ASSET = "TradeDeskAI-Setup.exe"
 CHECK_EVERY = 30 * 60  # GitHub cho 60 lần gọi/giờ khi không đăng nhập -> nhớ kết quả 30 phút
 
 _cache: dict = {"at": 0.0, "release": None}
@@ -30,7 +30,7 @@ def _latest_release() -> dict | None:
     if time.time() - _cache["at"] < CHECK_EVERY:
         return _cache["release"]
     req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "GoldDesk"})
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "TradeDeskAI"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             release = json.load(r)
@@ -57,7 +57,7 @@ def status() -> dict:
 
 def install(on_exit) -> dict:
     """Tải bộ cài ở luồng nền rồi chạy cài im lặng; on_exit() tắt app để bộ cài ghi đè được file.
-    Bộ cài cài xong tự mở lại app (xem [Run] trong GoldDesk.iss)."""
+    Bộ cài cài xong tự mở lại app (xem [Run] trong TradeDeskAI.iss)."""
     s = status()
     if not (s["available"] and s["can_install"]):
         raise ValueError("Không có bản cập nhật để cài")
@@ -71,9 +71,9 @@ def install(on_exit) -> dict:
 
 
 def _run(url: str, version: str, on_exit):
-    path = os.path.join(tempfile.gettempdir(), f"GoldDesk-Setup-{version}.exe")
+    path = os.path.join(tempfile.gettempdir(), f"TradeDeskAI-Setup-{version}.exe")
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "GoldDesk"})
+        req = urllib.request.Request(url, headers={"User-Agent": "TradeDeskAI"})
         with urllib.request.urlopen(req, timeout=30) as r, open(path, "wb") as f:
             total, done = int(r.headers.get("Content-Length") or 0), 0
             while chunk := r.read(1 << 20):

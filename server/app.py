@@ -14,7 +14,7 @@ from . import config, mt5_client as mt, mtf, updater
 from .analysis import analyze
 from .bot import bot
 
-app = FastAPI(title="Gold Desk")
+app = FastAPI(title="Trade Desk AI")
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 

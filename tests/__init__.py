@@ -18,4 +18,4 @@ os.environ.update(MT5_LOGIN="", MT5_PASSWORD="", MT5_PASSWORD_ENC="", MT5_SERVER
 
 from server import config  # noqa: E402
 
-config.ENV_PATH = Path(tempfile.mkdtemp(prefix="golddesk-test-")) / ".env"
+config.ENV_PATH = Path(tempfile.mkdtemp(prefix="tradedeskai-test-")) / ".env"

@@ -1,10 +1,10 @@
-# Gold Desk — app trade vàng (XAUUSD) qua MetaTrader 5
+# Trade Desk AI — app trade vàng (XAUUSD) qua MetaTrader 5
 
 Dashboard web (React + shadcn/ui) + bot tự động (Python) điều khiển tài khoản MT5 trên máy Windows của bạn.
 
 ## Tải về
 
-⬇️ **[Tải Gold Desk cho Windows (x64)](https://github.com/LeeThanh1626/tradegold/releases/latest/download/GoldDesk-Setup.exe)**
+⬇️ **[Tải Trade Desk AI cho Windows (x64)](https://github.com/LeeThanh1626/tradegold/releases/latest/download/TradeDeskAI-Setup.exe)**
 
 Mọi phiên bản và ghi chú phát hành: [Releases](https://github.com/LeeThanh1626/tradegold/releases) · [CHANGELOG.md](CHANGELOG.md).
 
@@ -78,19 +78,20 @@ Các mức cố định nằm trong `BotSettings` ở `server/bot.py`.
 
 ## Đóng gói bộ cài để chia sẻ
 
-Nhấp đúp **`packaging\build.bat`** → ra `packaging\Output\GoldDesk-Setup.exe` (cần .venv đã cài `requirements.txt`, Node, [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+Nhấp đúp **`packaging\build.bat`** → ra `packaging\Output\TradeDeskAI-Setup.exe` (cần .venv đã cài `requirements.txt`, Node, [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 - Bộ cài kèm sẵn Python, PyTorch và các mô hình Kronos + Chronos: máy nhận **không cần cài Python/Node**, chỉ cần terminal MT5.
-- Cài cho người dùng hiện tại (không cần quyền admin) vào `%LOCALAPPDATA%\Programs\Gold Desk`, có shortcut Start menu / Desktop và mục gỡ cài đặt.
-- Bản cài **không có cửa sổ console**: mở app thì hiện icon thỏi vàng dưới khay hệ thống (góc phải taskbar) và tự mở trình duyệt. Bấm vào icon: **Mở Gold Desk** · **Bot tự động** (bật có hỏi xác nhận / tắt) · **Thoát Gold Desk** (tắt app, bot dừng; lệnh đang mở vẫn còn trên sàn với SL/TP). Mở app lần nữa khi đang chạy thì chỉ mở trình duyệt. Log ghi ở `%APPDATA%\GoldDesk\golddesk.log`.
-- Cấu hình nằm ở `%APPDATA%\GoldDesk\.env` (shortcut **Sửa cấu hình Gold Desk** trong Start menu). Bộ cài **không** mang theo `.env` của máy build, nên mật khẩu MT5 của bạn không bị chia sẻ.
+- Cài cho người dùng hiện tại (không cần quyền admin) vào `%LOCALAPPDATA%\Programs\Trade Desk AI`, có shortcut Start menu / Desktop và mục gỡ cài đặt.
+- Bản cài **không có cửa sổ console**: mở app thì hiện icon đồng xu vàng dưới khay hệ thống (góc phải taskbar) và tự mở trình duyệt. Bấm vào icon: **Mở Trade Desk AI** · **Bot tự động** (bật có hỏi xác nhận / tắt) · **Thoát Trade Desk AI** (tắt app, bot dừng; lệnh đang mở vẫn còn trên sàn với SL/TP). Mở app lần nữa khi đang chạy thì chỉ mở trình duyệt. Log ghi ở `%APPDATA%\TradeDeskAI\tradedeskai.log`.
+- Cấu hình nằm ở `%APPDATA%\TradeDeskAI\.env` (shortcut **Sửa cấu hình Trade Desk AI** trong Start menu). Bộ cài **không** mang theo `.env` của máy build, nên mật khẩu MT5 của bạn không bị chia sẻ.
+- App trước đây tên **Gold Desk**. Bộ cài mới (kể cả khi tự cập nhật từ bản cũ) xoá thư mục cài và shortcut cũ, chép cấu hình từ `%APPDATA%\GoldDesk` sang `%APPDATA%\TradeDeskAI` nếu chưa có. Release vẫn kèm bản sao `GoldDesk-Setup.exe` để app bản cũ tìm thấy bản cập nhật.
 - Phiên bản lấy từ `VERSION` trong `server/updater.py` (app so số này với release trên GitHub).
 
 ### Phát hành bản mới lên GitHub
 
 1. Tăng `VERSION` trong `server/updater.py` (vd `1.3.0`) và thêm mục `## 1.3.0` vào đầu `CHANGELOG.md` (nội dung này hiện trong popup cập nhật).
 2. Commit, rồi đẩy tag cùng số: `git tag v1.3.0` và `git push origin main v1.3.0`.
-3. GitHub Actions (`.github/workflows/release.yml`) build bộ cài trên Windows (khoảng 20–40 phút) và tạo Release kèm `GoldDesk-Setup.exe`. Tag khác `VERSION` hoặc CHANGELOG thiếu mục thì workflow báo lỗi, không phát hành.
+3. GitHub Actions (`.github/workflows/release.yml`) build bộ cài trên Windows (khoảng 20–40 phút) và tạo Release kèm `TradeDeskAI-Setup.exe`. Tag khác `VERSION` hoặc CHANGELOG thiếu mục thì workflow báo lỗi, không phát hành.
 - Windows SmartScreen có thể cảnh báo "unknown publisher" vì bộ cài chưa ký số; người nhận bấm **More info → Run anyway**.
 
 ## Cấu trúc
@@ -108,8 +109,8 @@ server/            Backend Python (FastAPI)
   updater.py       Phiên bản app, kiểm tra release mới trên GitHub, tải và cài bản cập nhật
   kronos/          Mã mô hình Kronos chép từ github.com/shiyu-coder/Kronos (MIT, giữ LICENSE)
   app.py           API /api/* và phục vụ giao diện
-launcher.py        Điểm vào của GoldDesk.exe (server + icon khay + mở trình duyệt); chạy thử: .venv\Scripts\python launcher.py
-packaging/         build.bat, GoldDesk.iss (Inno Setup), icon.ico
+launcher.py        Điểm vào của TradeDeskAI.exe (server + icon khay + mở trình duyệt); chạy thử: .venv\Scripts\python launcher.py
+packaging/         build.bat, TradeDeskAI.iss (Inno Setup), icon.ico (vẽ bằng make_icon.py)
 tests/             Test tự động + MetaTrader5 giả (fake_mt5.py)
 web/               Frontend Vite + React + Tailwind + shadcn/ui (Radix)
   src/components/  top-bar, account-stats, price-chart, order-ticket, bot-panel, activity-tabs, ai-terminal (khung chat nhật ký AI), code-rain (mã số chạy hai bên)

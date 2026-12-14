@@ -1,4 +1,4 @@
-# Đẩy tag v<phiên bản> (vd v1.2.0) -> build bộ cài trên Windows và tạo GitHub Release kèm GoldDesk-Setup.exe.
+# Đẩy tag v<phiên bản> (vd v1.2.0) -> build bộ cài trên Windows và tạo GitHub Release kèm TradeDeskAI-Setup.exe.
 # App đang mở trên máy người dùng thấy release mới và hiện popup cập nhật.
 name: Release
 
@@ -47,4 +47,7 @@ jobs:
       - name: Tạo GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME packaging/Output/GoldDesk-Setup.exe --title "Gold Desk $env:GITHUB_REF_NAME" --notes-file release-notes.md
+        # Thêm bản sao tên cũ GoldDesk-Setup.exe: app 1.3.1 trở về trước tìm đúng tên này để tự cập nhật
+        run: |
+          Copy-Item packaging/Output/TradeDeskAI-Setup.exe packaging/Output/GoldDesk-Setup.exe
+          gh release create $env:GITHUB_REF_NAME packaging/Output/TradeDeskAI-Setup.exe packaging/Output/GoldDesk-Setup.exe --title "Trade Desk AI $env:GITHUB_REF_NAME" --notes-file release-notes.md

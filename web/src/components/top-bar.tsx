@@ -170,7 +170,7 @@ export function TopBar({
         <div className="flex items-center gap-2.5">
           <Logo className="size-8" />
           <div className="leading-tight">
-            <div className="text-sm font-semibold tracking-tight">Gold Desk</div>
+            <div className="text-sm font-semibold tracking-tight">Trade Desk AI</div>
             <div className="text-[11px] text-muted-foreground">MetaTrader 5</div>
           </div>
         </div>

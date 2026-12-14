@@ -142,7 +142,7 @@
   95% { transform: scaleY(0.1); }
 }
 
-/* Gold Desk: màu tăng/giảm + vàng làm màu chính ở dark mode */
+/* Trade Desk AI: màu tăng/giảm + vàng làm màu chính ở dark mode */
 
 @theme inline {
   --color-up: var(--up);

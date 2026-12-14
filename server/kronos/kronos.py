@@ -6,7 +6,7 @@ import sys
 
 from tqdm import trange
 
-# (Gold Desk) bỏ sys.path.append("../") - import tương đối bên dưới
+# (Trade Desk AI) bỏ sys.path.append("../") - import tương đối bên dưới
 from .module import *
 
 

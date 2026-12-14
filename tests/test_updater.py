@@ -5,7 +5,7 @@ from unittest.mock import patch
 from server import updater
 
 
-def release(tag, assets=("GoldDesk-Setup.exe",)):
+def release(tag, assets=("TradeDeskAI-Setup.exe",)):
     return {"tag_name": tag, "body": "- Tính năng mới", "html_url": "https://github.com/x/releases/tag/" + tag,
             "assets": [{"name": n, "browser_download_url": "https://example/" + n} for n in assets]}
 

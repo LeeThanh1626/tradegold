@@ -1,4 +1,4 @@
-"""Chạy Gold Desk với MetaTrader5 giả ở cổng 8011 để xem/thử giao diện (kể cả đặt lệnh, bật bot) mà không đụng sàn."""
+"""Chạy Trade Desk AI với MetaTrader5 giả ở cổng 8011 để xem/thử giao diện (kể cả đặt lệnh, bật bot) mà không đụng sàn."""
 
 import uvicorn
 

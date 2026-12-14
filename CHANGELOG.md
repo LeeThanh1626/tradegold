@@ -2,6 +2,11 @@
 
 Mỗi bản phát hành là một mục `## <phiên bản>`. Nội dung mục này hiện trong popup cập nhật của app.
 
+## 1.3.2
+
+- Sửa lỗi bot không tự vào lệnh, nhật ký báo "Cannot load dependency data, is `kernels` correctly installed?": bộ cài thiếu dữ liệu cần để chạy AI xác nhận Chronos.
+- Đổi tên app thành **Trade Desk AI**, kèm biểu tượng mới. Bản cập nhật tự chuyển cấu hình cũ (.env, luật nhiều khung) sang và xoá thư mục cài Gold Desk cũ.
+
 ## 1.3.1
 
 - **Luật nhiều khung** trong ô Đặt lệnh: bảng ✓/✗ từng điều kiện cho MUA và BÁN (hướng chính, giá về vùng OB/FVG, M5 phá cấu trúc, EMA9/21, RSI). Chọn hướng chính (H4+H1, chỉ H1 hoặc M30+M15) và khung vùng (M30/M15, H4/H1 hoặc tắt) riêng cho từng mã. Lệnh tay chưa đủ luật thì hộp xác nhận hiện cảnh báo, vẫn cho đặt.

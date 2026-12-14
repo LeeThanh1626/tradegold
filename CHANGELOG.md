@@ -2,6 +2,14 @@
 
 Mỗi bản phát hành là một mục `## <phiên bản>`. Nội dung mục này hiện trong popup cập nhật của app.
 
+## 1.3.1
+
+- **Luật nhiều khung** trong ô Đặt lệnh: bảng ✓/✗ từng điều kiện cho MUA và BÁN (hướng chính, giá về vùng OB/FVG, M5 phá cấu trúc, EMA9/21, RSI). Chọn hướng chính (H4+H1, chỉ H1 hoặc M30+M15) và khung vùng (M30/M15, H4/H1 hoặc tắt) riêng cho từng mã. Lệnh tay chưa đủ luật thì hộp xác nhận hiện cảnh báo, vẫn cho đặt.
+- Nút **Gợi ý**: thử mọi tổ hợp hướng chính + vùng trên khoảng 6000 nến M5 gần nhất và gợi ý tổ hợp tốt nhất; bấm Áp dụng để dùng.
+- **Bot** chỉ vào lệnh khi đủ luật nhiều khung của mã đang chạy. Khung mặc định của bot đổi sang M5.
+- Bot có thêm lựa chọn: nguồn tín hiệu (Kronos hoặc luật nhiều khung), AI xác nhận (Chronos-Bolt, Chronos-2, cả hai hoặc một trong hai), mức AI phải đoán giá đi tối thiểu (×ATR) và hệ số SL/TP. Mặc định giữ như bản trước.
+- **So sánh AI** chấm thêm Kronos-small và Chronos-2. Lần chạy đầu sẽ tải hai mô hình này.
+
 ## 1.3.0
 
 - **Mỗi tab một mã**: mở thêm tab trình duyệt và chọn mã khác để xem biểu đồ, đặt lệnh, xem vị thế và lịch sử của nhiều mã song song. Đổi mã ở một tab không ảnh hưởng tab khác; F5 vẫn giữ mã của tab.
